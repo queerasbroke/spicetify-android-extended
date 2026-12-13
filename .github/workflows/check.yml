@@ -1,3 +1,4 @@
+
 name: Check
 
 on:
@@ -13,24 +14,56 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v7
+
       - uses: actions/setup-java@v6.0.0
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+
+      - name: Cache Robolectric dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('**/*.gradle.kts', '**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
       - name: Test and build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew :extensions:extension:testDebugUnitTest :extensions:extension:lintDebug :patches:test buildAndroid --no-daemon
+        run: ./gradlew :extensions:extension:testDebugUnitTest :extensions:extension:lintDebug :patches:test buildAndroid --no-daemon --stacktrace
+
       - name: Test device check safeguards
         run: python3 scripts/test-device-check.py
+
       - name: Test artifact checker manifest rule
         run: python3 scripts/test-verify-artifact.py
+
       - name: Check standalone development app
-        run: ./gradlew -p dev-app testDebugUnitTest lintDebug assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+        run: ./gradlew -p dev-app testDebugUnitTest lintDebug assembleDebug --no-daemon --stacktrace
+
+      - name: Upload patches
+        uses: actions/upload-artifact@v6
         with:
           name: patches
           path: patches/build/libs/*.mpp
           if-no-files-found: error
+
+      - name: Upload diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: diagnostic-reports
+          path: |
+            extensions/extension/build/reports/
+            extensions/extension/build/test-results/
+            patches/build/reports/
+            patches/build/test-results/
+            dev-app/**/build/reports/
+            build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
