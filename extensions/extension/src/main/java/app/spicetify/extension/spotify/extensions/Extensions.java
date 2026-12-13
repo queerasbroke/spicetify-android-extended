@@ -130,6 +130,13 @@ public final class Extensions {
         return ids;
     }
 
+    /** Every registered Android extension, independent of the remote Marketplace listing. */
+    public static List<String> allIds() {
+        List<String> ids = new ArrayList<>();
+        for (Port port : PORTS) ids.add(port.id);
+        return ids;
+    }
+
     /** Extension {@code id}'s name on Android. */
     public static String title(String id) {
         return find(id).title;
