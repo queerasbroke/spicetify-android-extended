@@ -39,10 +39,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -83,6 +81,11 @@ final class MarketplaceSettings extends LinearLayout {
     private final TextView themesTab;
     private final TextView extensionsTab;
     private final EditText search;
+    private enum ExtensionFilter { ANDROID, ENABLED, DISABLED, ALL }
+    private ExtensionFilter extensionFilter = ExtensionFilter.ANDROID;
+    private final LinearLayout filters;
+    private final TextView extensionCount;
+    private final TextView[] filterChips = new TextView[ExtensionFilter.values().length];
     private final TextView status;
     private final Button refresh;
     private final ListView list;
@@ -161,6 +164,29 @@ final class MarketplaceSettings extends LinearLayout {
         searchParams.setMargins(dp(16), dp(8), dp(16), 0);
         addView(search, searchParams);
 
+        // Filters apply only to extensions. The default uses the local Android registry.
+        filters = new LinearLayout(screen);
+        filters.setPadding(dp(16), dp(8), dp(16), 0);
+        String[] labels = {"Android", "Enabled", "Disabled", "All"};
+        for (ExtensionFilter filter : ExtensionFilter.values()) {
+            TextView chip = SpotifyStyle.text(screen, labels[filter.ordinal()], 12, Color.WHITE,
+                    SpotifyStyle.Font.REGULAR);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinHeight(dp(48));
+            chip.setSingleLine(true);
+            chip.setOnClickListener(view -> {
+                selectFilter(filter);
+            });
+            LayoutParams params = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            if (filter != ExtensionFilter.ALL) params.setMarginEnd(dp(4));
+            filters.addView(chip, params);
+            filterChips[filter.ordinal()] = chip;
+        }
+        addView(filters, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        extensionCount = SpotifyStyle.body(screen, "");
+        extensionCount.setPadding(dp(16), dp(6), dp(16), 0);
+        addView(extensionCount, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         // What the page is doing, and Refresh, which also tries again after a failure.
         LinearLayout bar = new LinearLayout(screen);
         bar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
@@ -214,9 +240,32 @@ final class MarketplaceSettings extends LinearLayout {
             tab.setTextColor(selected ? SpotifyStyle.onColor(SpotifyStyle.accent()) : Color.WHITE);
             tab.setSelected(selected);
         }
+        filters.setVisibility(extensions ? VISIBLE : GONE);
+        extensionCount.setVisibility(extensions ? VISIBLE : GONE);
+        styleFilters();
         search.setHint(extensions ? "Search extensions" : "Search themes");
         show();
         list.setSelection(0);
+    }
+
+    private void selectFilter(ExtensionFilter filter) {
+        extensionFilter = filter;
+        styleFilters();
+        show();
+        list.setSelection(0);
+    }
+
+    private void styleFilters() {
+        for (ExtensionFilter filter : ExtensionFilter.values()) {
+            TextView chip = filterChips[filter.ordinal()];
+            boolean selected = filter == extensionFilter;
+            GradientDrawable background = new GradientDrawable();
+            background.setCornerRadius(dp(16));
+            background.setColor(selected ? SpotifyStyle.accent() : SpotifyStyle.field());
+            chip.setBackground(background);
+            chip.setTextColor(selected ? SpotifyStyle.onColor(SpotifyStyle.accent()) : Color.WHITE);
+            chip.setSelected(selected);
+        }
     }
 
     /** Named threads that end after a minute idle, so a closed Marketplace leaves none behind. */
@@ -265,42 +314,61 @@ final class MarketplaceSettings extends LinearLayout {
         show();
     }
 
-    /**
-     * Lists the tab's items that match the search, Galaxy V2 above the themes where themes apply and
-     * Android's own extensions above the others, and says what the page is doing.
-     */
+    /** Lists themes or local Android extensions; desktop entries are opt-in. */
     private void show() {
         List<Marketplace.Theme> found = new ArrayList<>();
-        Set<String> ports = new HashSet<>();
-        for (Marketplace.Theme item : themes) {
-            if ((item.extension != null) != extensions) continue;
-            // A manifest can list one extension twice, such as once per language: its port shows once, as the first.
-            String port = extensions ? Extensions.port(item.extension) : null;
-            if (port == null || ports.add(port)) found.add(item);
+        List<Marketplace.Theme> listed = new ArrayList<>();
+        if (extensions) {
+            List<String> ids = Extensions.allIds();
+            int enabled = 0;
+            for (String id : ids) {
+                boolean on = Extensions.isOn(screen, id);
+                if (on) enabled++;
+                if (extensionFilter == ExtensionFilter.ENABLED && !on) continue;
+                if (extensionFilter == ExtensionFilter.DISABLED && on) continue;
+                listed.add(localExtension(id));
+            }
+            // Android ports are already listed locally, even when GitHub is unavailable.
+            if (extensionFilter == ExtensionFilter.ALL) {
+                for (Marketplace.Theme item : themes) {
+                    if (item.extension != null && Extensions.port(item.extension) == null
+                            && !ids.contains(item.extension)) listed.add(item);
+                }
+            }
+            extensionCount.setText(ids.size() + " Android • " + enabled + " enabled");
+        } else {
+            for (Marketplace.Theme item : themes) if (item.extension == null) found.add(item);
+            if (themesApply()) listed.add(Marketplace.GALAXY_V2);
+            listed.addAll(found);
         }
-        List<Marketplace.Theme> listed = new ArrayList<>(found.size() + 1);
-        if (!extensions && themesApply()) listed.add(Marketplace.GALAXY_V2);
-        if (extensions) for (String id : Extensions.androidOnly()) listed.add(androidOnly(id));
-        listed.addAll(found);
         List<Marketplace.Theme> shown = Marketplace.filter(listed, search.getText().toString());
         adapter.setThemes(shown);
-        String kind = extensions ? "extensions" : "themes";
-        String message = downloading != null ? "Downloading " + downloading.title + "…"
-                : loading ? "Loading " + kind + "…"
-                : error != null ? error
-                : found.isEmpty() ? "No " + kind + " found"
-                : shown.isEmpty() ? "No " + kind + " match"
-                : null;
+        String message;
+        if (extensions) {
+            if (extensionFilter != ExtensionFilter.ALL) {
+                message = shown.isEmpty() ? "No extensions match" : null;
+            } else {
+                message = loading ? "Loading community extensions…"
+                        : error != null ? error
+                        : shown.isEmpty() ? "No extensions match" : null;
+            }
+        } else {
+            message = downloading != null ? "Downloading " + downloading.title + "…"
+                    : loading ? "Loading themes…"
+                    : error != null ? error
+                    : found.isEmpty() ? "No themes found"
+                    : shown.isEmpty() ? "No themes match" : null;
+        }
         status.setText(message);
         status.setVisibility(message == null ? GONE : VISIBLE);
         refresh.setText(error != null ? "Retry" : "Refresh");
-        refresh.setVisibility(loading ? GONE : VISIBLE);
+        refresh.setVisibility(loading || (extensions && extensionFilter != ExtensionFilter.ALL) ? GONE : VISIBLE);
     }
 
-    /** An extension only Android has, as an item of the Extensions tab: its {@code extension} is its id. */
-    private static Marketplace.Theme androidOnly(String id) {
+    /** A registered Android extension, without a dependency on the remote catalogue. */
+    private static Marketplace.Theme localExtension(String id) {
         return new Marketplace.Theme(Extensions.title(id), Extensions.description(id), "Spicetify", null, null, null, -1, -1,
-                Collections.emptyList(), null, null, Collections.emptyList(), id);
+                Collections.singletonList(Extensions.description(id)), null, null, Collections.emptyList(), id);
     }
 
     /** Whether a theme can apply here: Theme colors is installed, on Android 11 or later. */
@@ -538,7 +606,7 @@ final class MarketplaceSettings extends LinearLayout {
         }
 
         void bind(Marketplace.Theme extension) {
-            String port = Extensions.androidOnly().contains(extension.extension) ? extension.extension
+            String port = Extensions.allIds().contains(extension.extension) ? extension.extension
                     : Extensions.port(extension.extension);
             String name = port != null ? Extensions.title(port) : extension.title;
             String about = port == null ? "Desktop only" + (extension.description.isEmpty() ? "" : " • " + extension.description)
@@ -550,7 +618,10 @@ final class MarketplaceSettings extends LinearLayout {
             if (port != null) {
                 toggle.setChecked(Extensions.isOn(screen, port));
                 toggle.setContentDescription(name + ". " + about);
-                toggle.setOnCheckedChangeListener((button, on) -> Extensions.setOn(screen, port, on));
+                toggle.setOnCheckedChangeListener((button, on) -> {
+                    Extensions.setOn(screen, port, on);
+                    show();
+                });
             }
             // As on a settings page, the switch speaks for a port's row; any other row is a link.
             view.setImportantForAccessibility(port == null ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_NO);
