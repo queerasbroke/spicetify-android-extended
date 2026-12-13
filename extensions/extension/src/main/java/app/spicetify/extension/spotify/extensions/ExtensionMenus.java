@@ -11,6 +11,9 @@ import app.spicetify.extension.spotify.settings.SpotifySheet;
 import app.spicetify.extension.spotify.settings.SpotifyStyle;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,10 @@ public final class ExtensionMenus {
     /** The one item for the ports' actions. MenuBridge gives it the tune icon by this id. */
     private static final String MORE = "more";
     private static final String MORE_TITLE = "Spicetify";
+    private static final String QUICK = "quick:";
+    private static final String QUICK_PREFS = "spicetify_extended_quick_access";
+    private static final String FAVORITES = "favorites";
+    private static final int MAX_DIRECT = 2;
     private static final String SHUFFLE_TITLE = "Shuffle+ this playlist";
     private static final String TRACK_METADATA = "trackMetadata_";
     private static final String ARTIST_METADATA = "artistMetadata_";
@@ -54,6 +61,63 @@ public final class ExtensionMenus {
     };
 
     private ExtensionMenus() {}
+
+    /** Preferences are independent of extension enablement and never store account data. */
+    public static boolean isFavorite(Context context, String id) {
+        return favorites(context).contains(id);
+    }
+
+    public static synchronized void setFavorite(Context context, String id, boolean favorite) {
+        if (!Extensions.allIds().contains(id)) return;
+        Set<String> ids = favorites(context);
+        if (favorite) ids.add(id); else ids.remove(id);
+        context.getSharedPreferences(QUICK_PREFS, Context.MODE_PRIVATE).edit()
+                .putStringSet(FAVORITES, ids).apply();
+    }
+
+    private static Set<String> favorites(Context context) {
+        return new HashSet<>(context.getSharedPreferences(QUICK_PREFS, Context.MODE_PRIVATE)
+                .getStringSet(FAVORITES, Collections.emptySet()));
+    }
+
+    /** Favorites first, preserving the registry order inside each group. */
+    private static List<Port> orderedPorts(Context context) {
+        Set<String> favorites = favorites(context);
+        List<Port> ports = new ArrayList<>(Extensions.PORTS);
+        ports.sort((a, b) -> Boolean.compare(favorites.contains(b.id), favorites.contains(a.id)));
+        return ports;
+    }
+
+    /** A favorite gets one native entry; multiple actions get a dedicated sheet. */
+    private static void addQuickItems(Context context, List<String[]> items,
+            Function<Port, List<Port.Action>> of) {
+        Set<String> favorites = favorites(context);
+        int count = 0;
+        for (Port port : Extensions.PORTS) {
+            if (!favorites.contains(port.id) || !Extensions.isOn(context, port.id)) continue;
+            List<Port.Action> available = portActions(port, of);
+            if (available.isEmpty()) continue;
+            if (available.size() == 1) {
+                String title = available.get(0).title;
+                items.add(new String[] {QUICK + port.id + ":" + title, title});
+            } else {
+                items.add(new String[] {QUICK + port.id, port.title + " · Spicetify"});
+            }
+            if (++count >= MAX_DIRECT) break;
+        }
+    }
+
+    /** Resolve again on tap: never run a stale action or one from a disabled extension. */
+    private static void quick(Context context, String id, Function<Port, List<Port.Action>> of) {
+        String[] parts = id.substring(QUICK.length()).split(":", 2);
+        for (Port port : Extensions.PORTS) {
+            if (!port.id.equals(parts[0]) || !isFavorite(context, port.id)
+                    || !Extensions.isOn(context, port.id)) continue;
+            List<Port.Action> available = portActions(port, of);
+            choose(available, parts.length == 2 ? parts[1] : null);
+            return;
+        }
+    }
 
     /**
      * The track menu's items for {@code collectionTrack}: the Trash item, when Trash Bin is on, and the
@@ -70,6 +134,7 @@ public final class ExtensionMenus {
                 items.add(new String[] {TRASH_SONG,
                         TrashBin.isSongTrashed(uri) ? "Take song out of trash" : "Throw song to trash"});
             }
+            addQuickItems(context, items, port -> port.trackActions(uri));
             if (!actions(context, port -> port.trackActions(uri)).isEmpty()) items.add(new String[] {MORE, MORE_TITLE});
             return items;
         } catch (Throwable e) {
@@ -90,6 +155,7 @@ public final class ExtensionMenus {
                 items.add(new String[] {TRASH_ARTIST,
                         TrashBin.isArtistTrashed(uri) ? "Take artist out of trash" : "Throw artist to trash"});
             }
+            addQuickItems(context, items, port -> port.artistActions(uri));
             if (!actions(context, port -> port.artistActions(uri)).isEmpty()) items.add(new String[] {MORE, MORE_TITLE});
             return items;
         } catch (Throwable e) {
@@ -105,10 +171,11 @@ public final class ExtensionMenus {
     public static void onTrackItem(String id, Object collectionTrack) {
         try {
             Context context = Extensions.appContext();
-            if (context == null || !(TRASH_SONG.equals(id) || MORE.equals(id))) return;
+            if (context == null || id == null || !(TRASH_SONG.equals(id) || MORE.equals(id) || id.startsWith(QUICK))) return;
             String uri = link(collectionTrack, TRACK_METADATA);
             if (uri == null) return;
             if (MORE.equals(id)) choose(actions(context, port -> port.trackActions(uri)));
+            else if (id.startsWith(QUICK)) quick(context, id, port -> port.trackActions(uri));
             else TrashBin.setSong(context, uri, !TrashBin.isSongTrashed(uri));
         } catch (Throwable e) {
             Log.w("Spicetify", "Track menu item " + id + " failed", e);
@@ -119,10 +186,11 @@ public final class ExtensionMenus {
     public static void onArtistItem(String id, Object collectionArtist) {
         try {
             Context context = Extensions.appContext();
-            if (context == null || !(TRASH_ARTIST.equals(id) || MORE.equals(id))) return;
+            if (context == null || id == null || !(TRASH_ARTIST.equals(id) || MORE.equals(id) || id.startsWith(QUICK))) return;
             String uri = link(collectionArtist, ARTIST_METADATA);
             if (uri == null) return;
             if (MORE.equals(id)) choose(actions(context, port -> port.artistActions(uri)));
+            else if (id.startsWith(QUICK)) quick(context, id, port -> port.artistActions(uri));
             else TrashBin.setArtist(context, uri, !TrashBin.isArtistTrashed(uri));
         } catch (Throwable e) {
             Log.w("Spicetify", "Artist menu item " + id + " failed", e);
@@ -185,16 +253,25 @@ public final class ExtensionMenus {
      */
     private static List<Port.Action> actions(Context context, Function<Port, List<Port.Action>> of) {
         List<Port.Action> actions = new ArrayList<>();
-        for (Port port : Extensions.PORTS) {
+        for (Port port : orderedPorts(context)) {
             if (!Extensions.isOn(context, port.id)) continue;
-            try {
-                for (Port.Action action : of.apply(port)) {
-                    actions.add(new Port.Action(action.title, activity -> run(port, action, activity)));
-                }
-            } catch (Throwable e) {
-                Log.w("Spicetify", port.title + " couldn't list its menu actions", e);
-                Extensions.status(port.id, "Couldn't list its menu actions: " + e);
+            actions.addAll(portActions(port, of));
+        }
+        return actions;
+    }
+
+    private static List<Port.Action> portActions(Port port, Function<Port, List<Port.Action>> of) {
+        List<Port.Action> actions = new ArrayList<>();
+        try {
+            for (Port.Action action : of.apply(port)) {
+                actions.add(new Port.Action(action.title, activity -> {
+                    Context context = Extensions.appContext();
+                    if (context != null && Extensions.isOn(context, port.id)) run(port, action, activity);
+                }));
             }
+        } catch (Throwable e) {
+            Log.w("Spicetify", port.title + " couldn't list its menu actions", e);
+            Extensions.status(port.id, "Couldn't list its menu actions: " + e);
         }
         return actions;
     }
@@ -210,12 +287,20 @@ public final class ExtensionMenus {
 
     /** The Spicetify item's sheet: a row for each action, over Spotify's Activity. Posted, so the tap returns first. */
     private static void choose(List<Port.Action> actions) {
+        choose(actions, null);
+    }
+
+    private static void choose(List<Port.Action> actions, String directTitle) {
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
                 if (actions.isEmpty()) return; // turned off since the menu opened
                 Activity activity = ActivityTracker.resumed();
                 if (activity == null) {
                     Toast.makeText(Extensions.appContext(), "Open the menu again and retry", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (directTitle != null && actions.size() == 1 && directTitle.equals(actions.get(0).title)) {
+                    actions.get(0).run.accept(activity);
                     return;
                 }
                 SpotifySheet sheet = new SpotifySheet(activity, MORE_TITLE, null);
