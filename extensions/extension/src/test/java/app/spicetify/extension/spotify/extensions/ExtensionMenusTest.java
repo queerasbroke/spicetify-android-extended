@@ -58,6 +58,7 @@ public class ExtensionMenusTest {
         Extensions.setOn(context, Extensions.TRASH_BIN, false);
         Extensions.setOn(context, Extensions.SHUFFLE_PLUS, false);
         Extensions.setOn(context, "test_menu", false);
+        ExtensionMenus.setFavorite(context, "test_menu", false);
         Extensions.PORTS.remove(port);
     }
 
@@ -254,6 +255,54 @@ public class ExtensionMenusTest {
         tap(ShadowDialog.getLatestDialog(), "Artist action");
 
         assertEquals(Arrays.asList("track spotify:track:a", "artist spotify:artist:z"), ran);
+    }
+
+    @Test
+    public void favoriteAddsNativeShortcutsAndDoesNotRunWhenDisabled() {
+        ActivityTracker.install(context);
+        Robolectric.buildActivity(Activity.class).setup();
+        addPort();
+        Extensions.setOn(context, "test_menu", true);
+        ExtensionMenus.setFavorite(context, "test_menu", true);
+        Track track = new Track(new Metadata("spotify:track:a"));
+        Artist artist = new Artist(new Metadata("spotify:artist:z"));
+        assertEquals(Arrays.asList("quick:test_menu:Track action|Track action", "more|Spicetify"),
+                rows(ExtensionMenus.trackItems(track)));
+        assertEquals(Arrays.asList("quick:test_menu:Artist action|Artist action", "more|Spicetify"),
+                rows(ExtensionMenus.artistItems(artist)));
+        ExtensionMenus.onTrackItem("quick:test_menu:Track action", track);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Collections.singletonList("track spotify:track:a"), ran);
+        Extensions.setOn(context, "test_menu", false);
+        assertTrue(ExtensionMenus.trackItems(track).isEmpty());
+        ExtensionMenus.onTrackItem("quick:test_menu:Track action", track);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, ran.size());
+    }
+
+    @Test
+    public void favoriteWithSeveralActionsOpensOnlyItsOwnSheet() {
+        ActivityTracker.install(context);
+        Robolectric.buildActivity(Activity.class).setup();
+        port = new Port("test_menu", null, "Menu port", "Multiple actions") {
+            @Override List<Action> trackActions(String uri) {
+                return Arrays.asList(new Action("First", activity -> ran.add("first")),
+                        new Action("Second", activity -> ran.add("second")));
+            }
+        };
+        Extensions.add(() -> port);
+        Extensions.setOn(context, "test_menu", true);
+        ExtensionMenus.setFavorite(context, "test_menu", true);
+        Track track = new Track(new Metadata("spotify:track:a"));
+        assertEquals(Arrays.asList("quick:test_menu|Menu port · Spicetify", "more|Spicetify"),
+                rows(ExtensionMenus.trackItems(track)));
+        ExtensionMenus.onTrackItem("quick:test_menu", track);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(ran.isEmpty());
+        Dialog sheet = ShadowDialog.getLatestDialog();
+        assertEquals(Arrays.asList("Spicetify", "First", "Second", "Cancel"), texts(sheet));
+        tap(sheet, "Second");
+        assertEquals(Collections.singletonList("second"), ran);
     }
 
     @Test
