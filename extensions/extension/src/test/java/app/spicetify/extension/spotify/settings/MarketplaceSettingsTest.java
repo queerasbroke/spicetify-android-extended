@@ -228,7 +228,7 @@ public class MarketplaceSettingsTest {
             assertEquals(localTitles(), titles(list.getAdapter()));
             assertFalse("a desktop-only extension's manifest isn't read", requested.contains(Marketplace.manifestUrl(EXTENSIONS_REPO)));
             assertEquals("Search extensions", first(screen, EditText.class).getHint().toString());
-            assertTrue(visibleTexts(screen).contains(Extensions.allIds().size() + " Android • 0 enabled"));
+            assertTrue(visibleTexts(screen).contains(Extensions.allIds().size() + " Android • 0 enabled • " + Extensions.allIds().size() + " disabled"));
 
             int trashIndex = localTitles().indexOf("Trash Bin");
             View trash = list.getAdapter().getView(trashIndex, null, list);
@@ -236,7 +236,7 @@ public class MarketplaceSettingsTest {
             trash.performClick();
             assertTrue(first(trash, Switch.class).isChecked());
             assertTrue(Extensions.isOn(RuntimeEnvironment.getApplication(), Extensions.TRASH_BIN));
-            assertTrue(visibleTexts(screen).contains(Extensions.allIds().size() + " Android • 1 enabled"));
+            assertTrue(visibleTexts(screen).contains(Extensions.allIds().size() + " Android • 1 enabled • " + (Extensions.allIds().size() - 1) + " disabled"));
             tab(screen, "Enabled").performClick();
             assertEquals(Collections.singletonList("Trash Bin"), titles(list.getAdapter()));
             list.getAdapter().getView(0, null, list).performClick();
@@ -245,6 +245,18 @@ public class MarketplaceSettingsTest {
             tab(screen, "Disabled").performClick();
             assertEquals(localTitles(), titles(list.getAdapter()));
 
+            tab(screen, "Order: original").performClick();
+            List<String> alphabetic = localTitles();
+            alphabetic.sort(String.CASE_INSENSITIVE_ORDER);
+            assertEquals(alphabetic, titles(list.getAdapter()));
+            tab(screen, "View: detailed").performClick();
+            View compactRow = list.getAdapter().getView(0, null, list);
+            assertEquals(alphabetic.get(0), visibleTexts(compactRow).get(0));
+            assertFalse(visibleTexts(compactRow).contains(Extensions.description(Extensions.allIds().stream()
+                    .filter(id -> Extensions.title(id).equals(alphabetic.get(0))).findFirst().get())));
+            tab(screen, "View: compact").performClick();
+            tab(screen, "Order: A–Z").performClick();
+            tab(screen, "Order: enabled first").performClick();
             tab(screen, "All").performClick();
             List<String> all = localTitles();
             all.addAll(Arrays.asList("lyrics", "bare"));
