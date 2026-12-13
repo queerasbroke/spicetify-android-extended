@@ -9,6 +9,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import app.spicetify.extension.spotify.extensions.Extensions;
+import app.spicetify.extension.spotify.extensions.ExtensionMenus;
 import app.spicetify.extension.spotify.extensions.HidePodcasts;
 import app.spicetify.extension.spotify.extensions.PlayerBridge;
 import app.spicetify.extension.spotify.extensions.RandomSong;
@@ -32,11 +33,26 @@ final class ExtensionSettings {
             line.setPadding(side, SpotifyStyle.dp(screen, 8), side, 0);
             content.addView(line);
         }
+        SpotifyStyle.actionRow(content, "Spicetify Marketplace", "Turn extensions on in its Extensions tab",
+                view -> screen.openPage(SpicetifySettingsScreen.PAGE_EXTENSIONS));
+        SpotifyStyle.actionRow(content, "Quick Access", "Choose favorites for track, artist and playlist menus",
+                view -> quickAccess(screen));
         for (String id : Extensions.enabled(screen)) {
             SpotifyStyle.actionRow(content, Extensions.title(id), Extensions.latestStatus(id), view -> open(screen, id));
         }
-        SpotifyStyle.actionRow(content, "Spicetify Marketplace", "Turn extensions on in its Extensions tab",
-                view -> screen.openPage(SpicetifySettingsScreen.PAGE_EXTENSIONS));
+    }
+
+    private static void quickAccess(SpicetifySettingsScreen screen) {
+        LinearLayout rows = SpotifyStyle.column(screen);
+        for (String id : Extensions.allIds()) {
+            if (!Extensions.isOn(screen, id) && !ExtensionMenus.isFavorite(screen, id)) continue;
+            SpotifyStyle.toggleRow(rows, Extensions.title(id), null, ExtensionMenus.isFavorite(screen, id),
+                    (button, favorite) -> ExtensionMenus.setFavorite(screen, id, favorite));
+        }
+        new SpotifySheet(screen, "Quick Access",
+                "Favorites with menu actions come first. Up to two get native track or artist shortcuts; "
+                        + "playlist favorites stay inside Spicetify. Enable extensions in Marketplace first.")
+                .scrolling(rows).secondary("Close").show();
     }
 
     /** Extension {@code id}'s sheet. Closing it brings the page up to date. */

@@ -85,6 +85,12 @@ final class MarketplaceSettings extends LinearLayout {
     private ExtensionFilter extensionFilter = ExtensionFilter.ANDROID;
     private final LinearLayout filters;
     private final TextView extensionCount;
+    private final LinearLayout displayOptions;
+    private final TextView orderChip;
+    private final TextView compactChip;
+    private enum ExtensionOrder { ORIGINAL, ALPHABETICAL, ENABLED_FIRST }
+    private ExtensionOrder extensionOrder = ExtensionOrder.ORIGINAL;
+    private boolean compact;
     private final TextView[] filterChips = new TextView[ExtensionFilter.values().length];
     private final TextView status;
     private final Button refresh;
@@ -177,7 +183,7 @@ final class MarketplaceSettings extends LinearLayout {
             chip.setOnClickListener(view -> {
                 selectFilter(filter);
             });
-            LayoutParams params = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            LayoutParams params = new LayoutParams(0, dp(48), 1);
             if (filter != ExtensionFilter.ALL) params.setMarginEnd(dp(4));
             filters.addView(chip, params);
             filterChips[filter.ordinal()] = chip;
@@ -186,6 +192,23 @@ final class MarketplaceSettings extends LinearLayout {
         extensionCount = SpotifyStyle.body(screen, "");
         extensionCount.setPadding(dp(16), dp(6), dp(16), 0);
         addView(extensionCount, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        displayOptions = new LinearLayout(screen);
+        displayOptions.setPadding(dp(16), dp(6), dp(16), 0);
+        orderChip = optionChip(displayOptions, "Order: original");
+        compactChip = optionChip(displayOptions, "View: detailed");
+        orderChip.setOnClickListener(view -> {
+            ExtensionOrder[] values = ExtensionOrder.values();
+            extensionOrder = values[(extensionOrder.ordinal() + 1) % values.length];
+            updateDisplayOptions();
+            refreshDisplayFromTop();
+        });
+        compactChip.setOnClickListener(view -> {
+            compact = !compact;
+            updateDisplayOptions();
+            show();
+        });
+        addView(displayOptions, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         // What the page is doing, and Refresh, which also tries again after a failure.
         LinearLayout bar = new LinearLayout(screen);
@@ -241,9 +264,36 @@ final class MarketplaceSettings extends LinearLayout {
             tab.setSelected(selected);
         }
         filters.setVisibility(extensions ? VISIBLE : GONE);
+        displayOptions.setVisibility(extensions ? VISIBLE : GONE);
+        updateDisplayOptions();
         extensionCount.setVisibility(extensions ? VISIBLE : GONE);
         styleFilters();
         search.setHint(extensions ? "Search extensions" : "Search themes");
+        show();
+        list.setSelection(0);
+    }
+
+    private TextView optionChip(LinearLayout parent, String label) {
+        TextView chip = SpotifyStyle.text(screen, label, 13, Color.WHITE, SpotifyStyle.Font.REGULAR);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(20));
+        background.setColor(SpotifyStyle.field());
+        chip.setBackground(background);
+        LayoutParams params = new LayoutParams(0, dp(44), 1);
+        params.setMarginEnd(dp(4));
+        parent.addView(chip, params);
+        return chip;
+    }
+
+    private void updateDisplayOptions() {
+        orderChip.setText(extensionOrder == ExtensionOrder.ALPHABETICAL ? "Order: A–Z"
+                : extensionOrder == ExtensionOrder.ENABLED_FIRST ? "Order: enabled first" : "Order: original");
+        compactChip.setText(compact ? "View: compact" : "View: detailed");
+    }
+
+    private void refreshDisplayFromTop() {
         show();
         list.setSelection(0);
     }
@@ -320,6 +370,11 @@ final class MarketplaceSettings extends LinearLayout {
         List<Marketplace.Theme> listed = new ArrayList<>();
         if (extensions) {
             List<String> ids = Extensions.allIds();
+            if (extensionOrder == ExtensionOrder.ALPHABETICAL) {
+                ids.sort((a, b) -> Extensions.title(a).compareToIgnoreCase(Extensions.title(b)));
+            } else if (extensionOrder == ExtensionOrder.ENABLED_FIRST) {
+                ids.sort((a, b) -> Boolean.compare(Extensions.isOn(screen, b), Extensions.isOn(screen, a)));
+            }
             int enabled = 0;
             for (String id : ids) {
                 boolean on = Extensions.isOn(screen, id);
@@ -335,7 +390,8 @@ final class MarketplaceSettings extends LinearLayout {
                             && !ids.contains(item.extension)) listed.add(item);
                 }
             }
-            extensionCount.setText(ids.size() + " Android • " + enabled + " enabled");
+            extensionCount.setText(ids.size() + " Android • " + enabled + " enabled • "
+                    + (ids.size() - enabled) + " disabled");
         } else {
             for (Marketplace.Theme item : themes) if (item.extension == null) found.add(item);
             if (themesApply()) listed.add(Marketplace.GALAXY_V2);
@@ -613,6 +669,7 @@ final class MarketplaceSettings extends LinearLayout {
                     : Extensions.description(port);
             title.setText(name);
             description.setText(about);
+            description.setVisibility(compact && port != null ? GONE : VISIBLE);
             toggle.setOnCheckedChangeListener(null); // a reused row's switch still has its last extension's listener
             toggle.setVisibility(port == null ? GONE : VISIBLE);
             if (port != null) {
