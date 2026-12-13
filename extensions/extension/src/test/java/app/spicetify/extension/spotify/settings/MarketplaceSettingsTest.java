@@ -114,6 +114,7 @@ public class MarketplaceSettingsTest {
         var application = RuntimeEnvironment.getApplication();
         application.deleteSharedPreferences("spicetify_patch_settings");
         application.deleteSharedPreferences("spicetify_theme");
+        application.deleteSharedPreferences("spicetify_extensions");
         new File(application.getCacheDir(), "spicetify_marketplace.json").delete();
         new File(application.getCacheDir(), "spicetify_marketplace_themes.json").delete();
         new File(application.getFilesDir(), "spicetify_background").delete();
@@ -209,7 +210,7 @@ public class MarketplaceSettingsTest {
         }
     }
 
-    @Test public void theExtensionsTabListsExtensionsAsRows_andTheThemesTabOnlyThemes() {
+    @Test public void theExtensionsTabListsLocalPortsByDefault_andTheThemesTabOnlyThemes() {
         Capabilities.extensions = true;
         putTwoThemes();
         putTwoExtensions();
@@ -218,37 +219,51 @@ public class MarketplaceSettingsTest {
             ListView list = first(screen, ListView.class);
             assertEquals(Arrays.asList("Aurora", "Borealis"), titles(list.getAdapter()));
             assertTrue(selectedTab(screen, "Themes"));
+            assertFalse(visibleTexts(screen).contains("Enabled"));
 
             tab(screen, "Extensions").performClick();
             assertTrue(selectedTab(screen, "Extensions"));
             assertFalse(selectedTab(screen, "Themes"));
-            assertEquals("Android's own extension first, then GitHub's",
-                    Arrays.asList("Play a random song", "Trash Bin", "lyrics", "bare"), titles(list.getAdapter()));
+            assertTrue(selectedTab(screen, "Android"));
+            assertEquals(localTitles(), titles(list.getAdapter()));
             assertFalse("a desktop-only extension's manifest isn't read", requested.contains(Marketplace.manifestUrl(EXTENSIONS_REPO)));
             assertEquals("Search extensions", first(screen, EditText.class).getHint().toString());
-            // Play a random song, which only Android has, comes first, then Trash Bin, which has an Android
-            // version: each with its own description, and a switch the whole row turns.
-            View random = list.getAdapter().getView(0, null, list);
-            assertEquals(Arrays.asList("Play a random song", Extensions.description(Extensions.RANDOM_SONG)),
-                    visibleTexts(random).subList(0, 2));
-            View trash = list.getAdapter().getView(1, null, list);
+            assertTrue(visibleTexts(screen).contains(Extensions.allIds().size() + " Android • 0 enabled"));
+
+            int trashIndex = localTitles().indexOf("Trash Bin");
+            View trash = list.getAdapter().getView(trashIndex, null, list);
             assertEquals(Arrays.asList("Trash Bin", Extensions.description(Extensions.TRASH_BIN)), visibleTexts(trash).subList(0, 2));
             trash.performClick();
             assertTrue(first(trash, Switch.class).isChecked());
             assertTrue(Extensions.isOn(RuntimeEnvironment.getApplication(), Extensions.TRASH_BIN));
-            Extensions.setOn(RuntimeEnvironment.getApplication(), Extensions.TRASH_BIN, false);
-            // Any other extension is for the desktop.
-            View lyrics = list.getAdapter().getView(2, null, list);
+            assertTrue(visibleTexts(screen).contains(Extensions.allIds().size() + " Android • 1 enabled"));
+            tab(screen, "Enabled").performClick();
+            assertEquals(Collections.singletonList("Trash Bin"), titles(list.getAdapter()));
+            list.getAdapter().getView(0, null, list).performClick();
+            assertTrue(titles(list.getAdapter()).isEmpty());
+            assertFalse(Extensions.isOn(RuntimeEnvironment.getApplication(), Extensions.TRASH_BIN));
+            tab(screen, "Disabled").performClick();
+            assertEquals(localTitles(), titles(list.getAdapter()));
+
+            tab(screen, "All").performClick();
+            List<String> all = localTitles();
+            all.addAll(Arrays.asList("lyrics", "bare"));
+            assertEquals(all, titles(list.getAdapter()));
+            int lyricsIndex = localTitles().size();
+            View lyrics = list.getAdapter().getView(lyricsIndex, null, list);
             assertEquals(Arrays.asList("lyrics", "Desktop only • Shows lyrics"), visibleTexts(lyrics));
             assertEquals(View.GONE, first(lyrics, Switch.class).getVisibility());
-            assertEquals(Arrays.asList("bare", "Desktop only"), visibleTexts(list.getAdapter().getView(3, null, list)));
+            assertEquals(Arrays.asList("bare", "Desktop only"), visibleTexts(list.getAdapter().getView(lyricsIndex + 1, null, list)));
 
-            first(screen, EditText.class).setText("lyr");
+            first(screen, EditText.class).setText("ownerE");
             assertEquals(Collections.singletonList("lyrics"), titles(list.getAdapter()));
-            first(screen, EditText.class).setText("nothing like this");
+            tab(screen, "Android").performClick();
+            assertTrue(titles(list.getAdapter()).isEmpty());
             assertTrue(visibleTexts(screen).contains("No extensions match"));
+            first(screen, EditText.class).setText("nothing like this");
             tab(screen, "Themes").performClick();
             assertTrue(visibleTexts(screen).contains("No themes match"));
+            assertFalse(visibleTexts(screen).contains("Enabled"));
         }
     }
 
@@ -261,8 +276,21 @@ public class MarketplaceSettingsTest {
         try (var controller = appearance()) {
             View screen = open(decor()).getWindow().getDecorView();
             tab(screen, "Extensions").performClick();
-            assertEquals(Arrays.asList("Play a random song", "Trash Bin"),
-                    titles(first(screen, ListView.class).getAdapter()));
+            tab(screen, "All").performClick();
+            assertEquals(localTitles(), titles(first(screen, ListView.class).getAdapter()));
+        }
+    }
+
+    @Test public void localExtensionsRemainAvailableWhenGithubFails() {
+        Capabilities.extensions = true;
+        responses.put(Marketplace.BLACKLIST_URL, "{\"repos\":[]}");
+        responses.put(Marketplace.SEARCH_URL + "1", "RATE");
+        try (var controller = appearance()) {
+            View screen = open(decor()).getWindow().getDecorView();
+            tab(screen, "Extensions").performClick();
+            assertEquals(localTitles(), titles(first(screen, ListView.class).getAdapter()));
+            tab(screen, "All").performClick();
+            assertTrue(visibleTexts(screen).contains("GitHub's rate limit was reached. Try again in a few minutes."));
         }
     }
 
@@ -272,12 +300,19 @@ public class MarketplaceSettingsTest {
         try (var controller = appearance()) {
             View screen = open(decor()).getWindow().getDecorView();
             tab(screen, "Extensions").performClick();
+            tab(screen, "All").performClick();
             ListView list = first(screen, ListView.class);
-            list.getAdapter().getView(2, null, list).performClick();
+            list.getAdapter().getView(localTitles().size(), null, list).performClick();
             Intent opened = Shadows.shadowOf(controller.get()).getNextStartedActivity();
             assertEquals(Intent.ACTION_VIEW, opened.getAction());
             assertEquals(EXTENSIONS_REPO.url, opened.getDataString());
         }
+    }
+
+    private static List<String> localTitles() {
+        List<String> titles = new ArrayList<>();
+        for (String id : Extensions.allIds()) titles.add(Extensions.title(id));
+        return titles;
     }
 
     @Test public void listsThemesByStarsWithPreviewsAuthorsAndStars() {
