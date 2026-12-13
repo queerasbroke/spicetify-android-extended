@@ -7,6 +7,8 @@ import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Button;
+import java.util.List;
 import android.widget.TextView;
 import app.spicetify.extension.spotify.extensions.Extensions;
 import app.spicetify.extension.spotify.extensions.ExtensionMenus;
@@ -44,15 +46,77 @@ final class ExtensionSettings {
 
     private static void quickAccess(SpicetifySettingsScreen screen) {
         LinearLayout rows = SpotifyStyle.column(screen);
-        for (String id : Extensions.allIds()) {
-            if (!Extensions.isOn(screen, id) && !ExtensionMenus.isFavorite(screen, id)) continue;
-            SpotifyStyle.toggleRow(rows, Extensions.title(id), null, ExtensionMenus.isFavorite(screen, id),
-                    (button, favorite) -> ExtensionMenus.setFavorite(screen, id, favorite));
+        SpotifySheet sheet = new SpotifySheet(screen, "Quick Access", "Choose favorites separately for each menu.");
+        String[] menus = {ExtensionMenus.TRACK, ExtensionMenus.ARTIST, ExtensionMenus.PLAYLIST};
+        String[] labels = {"Songs", "Artists", "Playlists"};
+        for (int i = 0; i < menus.length; i++) {
+            String menu = menus[i], label = labels[i];
+            SpotifyStyle.actionRow(rows, label, ExtensionMenus.contextFavorites(screen, menu).size() + " favorites",
+                    view -> { sheet.dismiss(); contextAccess(screen, menu, label); });
         }
-        new SpotifySheet(screen, "Quick Access",
-                "Favorites with menu actions come first. Up to two get native track or artist shortcuts; "
-                        + "playlist favorites stay inside Spicetify. Enable extensions in Marketplace first.")
-                .scrolling(rows).secondary("Close").show();
+        sheet.scrolling(rows).secondary("Close").show();
+    }
+
+    private static void contextAccess(SpicetifySettingsScreen screen, String menu, String label) {
+        LinearLayout rows = SpotifyStyle.column(screen);
+        boolean playlist = ExtensionMenus.PLAYLIST.equals(menu);
+        SpotifySheet sheet = new SpotifySheet(screen, label + " · Quick Access", playlist
+                ? "Favorites appear first inside the Spicetify playlist menu."
+                : "Choose and order favorites. Only enabled actions appear in the native menu.");
+        renderContext(screen, rows, menu);
+        sheet.scrolling(rows).secondary("Close").show();
+    }
+
+    private static void renderContext(SpicetifySettingsScreen screen, LinearLayout rows, String menu) {
+        rows.removeAllViews();
+        if (!ExtensionMenus.PLAYLIST.equals(menu)) {
+            int limit = ExtensionMenus.directLimit(screen, menu);
+            SpotifyStyle.actionRow(rows, "Native shortcuts: " + limit, "Tap to cycle 0–6 (0 = submenu only)", view -> {
+                ExtensionMenus.setDirectLimit(screen, menu, (limit + 1) % (ExtensionMenus.MAX_DIRECT + 1));
+                renderContext(screen, rows, menu);
+            });
+            SpotifyStyle.toggleRow(rows, "Place Spicetify near the top", "Off places its entries at the end of the hooked list",
+                    ExtensionMenus.isFront(screen, menu), (button, on) -> ExtensionMenus.setFront(screen, menu, on));
+        }
+        List<String> selected = ExtensionMenus.contextFavorites(screen, menu);
+        rows.addView(SpotifyStyle.body(screen, "Favorites · " + selected.size()));
+        for (int i = 0; i < selected.size(); i++) {
+            String id = selected.get(i);
+            final int index = i;
+            SpotifyStyle.toggleRow(rows, (i + 1) + ". " + Extensions.title(id),
+                    Extensions.isOn(screen, id) ? null : "Disabled in Marketplace", true, (button, on) -> {
+                        ExtensionMenus.setContextFavorite(screen, menu, id, on);
+                        renderContext(screen, rows, menu);
+                    });
+            if (selected.size() > 1) {
+                LinearLayout controls = new LinearLayout(screen);
+                if (i > 0) orderButton(screen, controls, "Move up", id, menu, -1, rows);
+                if (index < selected.size() - 1) orderButton(screen, controls, "Move down", id, menu, 1, rows);
+                rows.addView(controls);
+            }
+        }
+        rows.addView(SpotifyStyle.body(screen, "Available menu extensions"));
+        for (String id : Extensions.allIds()) {
+            if (selected.contains(id) || !ExtensionMenus.supportsContext(id, menu)) continue;
+            SpotifyStyle.toggleRow(rows, Extensions.title(id), Extensions.isOn(screen, id) ? null : "Disabled in Marketplace",
+                    false, (button, on) -> {
+                        ExtensionMenus.setContextFavorite(screen, menu, id, on);
+                        renderContext(screen, rows, menu);
+                    });
+        }
+    }
+
+    private static void orderButton(SpicetifySettingsScreen screen, LinearLayout controls, String title,
+            String id, String menu, int delta, LinearLayout rows) {
+        Button button = new Button(screen);
+        button.setText(title);
+        button.setContentDescription(title + ": " + Extensions.title(id));
+        SpotifyStyle.style(button, false);
+        button.setOnClickListener(view -> {
+            ExtensionMenus.moveFavorite(screen, menu, id, delta);
+            renderContext(screen, rows, menu);
+        });
+        controls.addView(button, new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1));
     }
 
     /** Extension {@code id}'s sheet. Closing it brings the page up to date. */
