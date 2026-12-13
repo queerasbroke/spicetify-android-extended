@@ -1,16 +1,19 @@
 group = "app.spicetify"
 
 patches {
+
+patches {
     about {
-        name = "Spicetify Android patches"
-        description = "Spotify Android customization patches compatible with Morphe"
-        source = "https://github.com/spicetify/morphe-patches"
-        author = "Spicetify"
-        contact = "na"
-        website = "https://github.com/spicetify/morphe-patches"
+        name = "Spicetify Android Extended"
+        description = "Extended Spotify Android patches for customization, usability, music discovery and playlist curation."
+        source = "https://github.com/queerasbroke/spicetify-android-extended"
+        author = "Spicetify & queerasbroke"
+        contact = "https://github.com/queerasbroke/spicetify-android-extended/issues"
+        website = "https://github.com/queerasbroke/spicetify-android-extended"
         license = "GPLv3"
     }
 }
+
 
 // Separate configuration so gson is available at runtime for the
 // generatePatchesList task but never bundled into the APK.
