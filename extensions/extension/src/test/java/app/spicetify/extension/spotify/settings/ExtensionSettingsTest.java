@@ -131,7 +131,7 @@ public class ExtensionSettingsTest {
             View screen = marketplace.getWindow().getDecorView();
             assertEquals("Search extensions", first(screen, EditText.class).getHint().toString());
             ListView list = first(screen, ListView.class);
-            View trash = list.getAdapter().getView(1, null, list); // after Play a random song, which only Android has
+            View trash = extensionRow(list, "Trash Bin");
             assertTrue(visibleTexts(trash).contains("Throw songs and artists in the trash from their menus, and Spotify skips them."));
             Switch toggle = first(trash, Switch.class);
             assertTrue(toggle.isEnabled());
@@ -259,22 +259,22 @@ public class ExtensionSettingsTest {
         }
     }
 
-    @Test public void theExtensionsTabListsPlayARandomSongFirst_andItsSwitchTurnsItOn() {
+    @Test public void theExtensionsTabListsPlayARandomSong_andItsSwitchTurnsItOn() {
         try (var controller = extensionsPage()) {
             row(decor(), "Spicetify Marketplace").performClick();
             idle();
             ListView list = first(decor(), ListView.class);
-            View random = list.getAdapter().getView(0, null, list);
+            View random = extensionRow(list, "Play a random song");
             assertEquals(Arrays.asList("Play a random song", "Tap Random on Home, next to All, to play one random song from all of Spotify or from your library."),
                     visibleTexts(random).subList(0, 2));
             assertTrue(first(random, Switch.class).isEnabled());
             random.performClick();
             assertTrue(Extensions.isOn(context, Extensions.RANDOM_SONG));
-            assertTrue("GitHub's extensions follow", visibleTexts(list.getAdapter().getView(1, null, list)).contains("Trash Bin"));
+            assertTrue("Trash Bin is also available", first(extensionRow(list, "Trash Bin"), Switch.class).isEnabled());
         }
     }
 
-    @Test public void playARandomSongIsListedWithoutGitHub() {
+    @Test public void allAndroidExtensionsAreListedWithoutGitHub() {
         MarketplaceSettings.fetcher = url -> {
             throw new FileNotFoundException(url);
         };
@@ -282,8 +282,16 @@ public class ExtensionSettingsTest {
             row(decor(), "Spicetify Marketplace").performClick();
             idle();
             ListView list = first(decor(), ListView.class);
-            assertEquals(1, list.getAdapter().getCount());
-            assertTrue(visibleTexts(list.getAdapter().getView(0, null, list)).contains("Play a random song"));
+            List<String> expected = new ArrayList<>();
+            for (String id : Extensions.allIds()) expected.add(Extensions.title(id));
+            List<String> actual = new ArrayList<>();
+            for (int i = 0; i < list.getAdapter().getCount(); i++) {
+                View item = list.getAdapter().getView(i, null, list);
+                actual.add(visibleTexts(item).get(0));
+                assertTrue("each local extension has a switch", first(item, Switch.class).isEnabled());
+            }
+            assertEquals("the full local registry remains available offline", expected, actual);
+            assertNotNull(extensionRow(list, "Play a random song"));
         }
     }
 
@@ -309,7 +317,7 @@ public class ExtensionSettingsTest {
         }
     }
 
-    @Test public void theExtensionsTabListsShufflePlusWithItsSwitch_whenSpicetifysCliListsIt() {
+    @Test public void theExtensionsTabListsShufflePlusOnceWithItsSwitch_whenSpicetifysCliListsIt() {
         Marketplace.Repo cli = new Marketplace.Repo("spicetify", "cli", "main", "https://github.com/spicetify/cli", 20000);
         Marketplace.Fetcher others = MarketplaceSettings.fetcher;
         MarketplaceSettings.fetcher = url -> url.equals(Marketplace.manifestUrl(cli))
@@ -320,14 +328,14 @@ public class ExtensionSettingsTest {
             row(decor(), "Spicetify Marketplace").performClick();
             idle();
             ListView list = first(decor(), ListView.class);
-            View shuffle = list.getAdapter().getView(1, null, list); // after Play a random song, which only Android has
+            View shuffle = extensionRow(list, "Shuffle+");
             assertEquals(Arrays.asList("Shuffle+", Extensions.description(Extensions.SHUFFLE_PLUS)),
                     visibleTexts(shuffle).subList(0, 2));
             assertTrue(first(shuffle, Switch.class).isEnabled());
             shuffle.performClick();
             assertTrue(Extensions.isOn(context, Extensions.SHUFFLE_PLUS));
-            assertTrue("then Trash Bin, in the manifest's order",
-                    visibleTexts(list.getAdapter().getView(2, null, list)).contains("Trash Bin"));
+            assertTrue("Trash Bin remains available", first(extensionRow(list, "Trash Bin"), Switch.class).isEnabled());
+            assertEquals("remote entries do not duplicate local extensions", Extensions.allIds().size(), list.getAdapter().getCount());
         }
     }
 
@@ -502,6 +510,21 @@ public class ExtensionSettingsTest {
             }
         }
         return null;
+    }
+
+    /** Finds a Marketplace extension by title, independent of its position in the catalogue. */
+    private static View extensionRow(ListView list, String title) {
+        View match = null;
+        for (int i = 0; i < list.getAdapter().getCount(); i++) {
+            View item = list.getAdapter().getView(i, null, list);
+            List<String> labels = visibleTexts(item);
+            if (!labels.isEmpty() && title.equals(labels.get(0))) {
+                assertNull("Duplicate extension: " + title, match);
+                match = item;
+            }
+        }
+        assertNotNull("Missing extension: " + title, match);
+        return match;
     }
 
     private static Button button(View view, String label) {
