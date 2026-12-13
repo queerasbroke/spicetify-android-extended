@@ -25,7 +25,7 @@
 
 # p2 is MenuAction's menu: 0 for the track menu, 1 for the artist menu.
 .method private static append(Ljava/util/List;Ljava/lang/Object;I)Ljava/util/List;
-    .locals 4
+    .locals 5
     :try_start
     if-nez p2, :artist_items
     invoke-static {p1}, Lapp/spicetify/extension/spotify/extensions/ExtensionMenus;->trackItems(Ljava/lang/Object;)Ljava/util/List;
@@ -41,6 +41,11 @@
 
     new-instance v0, Ljava/util/ArrayList;
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+    invoke-static {p2}, Lapp/spicetify/extension/spotify/extensions/ExtensionMenus;->preferFront(I)Z
+    move-result v4
+    if-nez v4, :build_items
+    invoke-virtual {v0, p0}, Ljava/util/ArrayList;->addAll(Ljava/util/Collection;)Z
+    :build_items
     sget-object v3, Lp/c5z;->c:Lp/c5z;
 
     invoke-interface {v2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
@@ -58,8 +63,10 @@
     goto :next_item
 
     :appended
-    # Put Spicetify shortcuts before native items; preserve native order.
+    # Append original items only when front placement was requested.
+    if-eqz v4, :done
     invoke-virtual {v0, p0}, Ljava/util/ArrayList;->addAll(Ljava/util/Collection;)Z
+    :done
     return-object v0
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :failed
