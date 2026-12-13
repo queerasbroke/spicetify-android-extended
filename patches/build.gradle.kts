@@ -1,8 +1,6 @@
 group = "app.spicetify"
 
 patches {
-
-patches {
     about {
         name = "Spicetify Android Extended"
         description = "Extended Spotify Android patches for customization, usability, music discovery and playlist curation."
