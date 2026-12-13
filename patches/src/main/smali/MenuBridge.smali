@@ -40,7 +40,7 @@
     if-nez v0, :unchanged
 
     new-instance v0, Ljava/util/ArrayList;
-    invoke-direct {v0, p0}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
     sget-object v3, Lp/c5z;->c:Lp/c5z;
 
     invoke-interface {v2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
@@ -58,6 +58,8 @@
     goto :next_item
 
     :appended
+    # Put Spicetify shortcuts before native items; preserve native order.
+    invoke-virtual {v0, p0}, Ljava/util/ArrayList;->addAll(Ljava/util/Collection;)Z
     return-object v0
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :failed
@@ -99,7 +101,12 @@
     const-string v0, "more"
     invoke-virtual {v0, v9}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v0
+    if-nez v0, :tune_icon
+    const-string v0, "quick:"
+    invoke-virtual {v9, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v0
     if-eqz v0, :icon
+    :tune_icon
     sget-object p3, Lp/scz;->c:Lp/scz;
     :icon
 
