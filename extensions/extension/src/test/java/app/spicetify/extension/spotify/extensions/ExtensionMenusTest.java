@@ -44,6 +44,7 @@ public class ExtensionMenusTest {
     @Before
     public void setUp() {
         Extensions.setAppContext(context);
+        context.getSharedPreferences("spicetify_extended_quick_access", Context.MODE_PRIVATE).edit().clear().commit();
         TrashBin.clear(context);
         // The status outlives a test, so no test may pass on the line the last one left.
         Extensions.status(Extensions.TRASH_BIN, "not run");
@@ -281,6 +282,79 @@ public class ExtensionMenusTest {
     }
 
     @Test
+    public void contextFavoritesMigrateAndThenStayIndependent() {
+        addPort();
+        Extensions.setOn(context, "test_menu", true);
+        ExtensionMenus.setFavorite(context, "test_menu", true);
+        assertEquals(Collections.singletonList("test_menu"), ExtensionMenus.contextFavorites(context, ExtensionMenus.TRACK));
+        ExtensionMenus.setContextFavorite(context, ExtensionMenus.TRACK, "test_menu", false);
+        assertTrue(ExtensionMenus.contextFavorites(context, ExtensionMenus.TRACK).isEmpty());
+        assertEquals(Collections.singletonList("test_menu"), ExtensionMenus.contextFavorites(context, ExtensionMenus.ARTIST));
+        assertEquals(Collections.singletonList("more|Spicetify"), rows(ExtensionMenus.trackItems(new Track(new Metadata("spotify:track:a")))));
+        assertEquals(Arrays.asList("quick:test_menu:Artist action|Artist action", "more|Spicetify"),
+                rows(ExtensionMenus.artistItems(new Artist(new Metadata("spotify:artist:z")))));
+    }
+
+    @Test
+    public void nativeLimitAndPositionAreIndependentByContext() {
+        addPort();
+        Extensions.setOn(context, "test_menu", true);
+        ExtensionMenus.setContextFavorite(context, ExtensionMenus.TRACK, "test_menu", true);
+        ExtensionMenus.setContextFavorite(context, ExtensionMenus.ARTIST, "test_menu", true);
+        ExtensionMenus.setDirectLimit(context, ExtensionMenus.TRACK, 0);
+        ExtensionMenus.setDirectLimit(context, ExtensionMenus.ARTIST, 99);
+        assertEquals(6, ExtensionMenus.directLimit(context, ExtensionMenus.ARTIST));
+        assertEquals(Collections.singletonList("more|Spicetify"), rows(ExtensionMenus.trackItems(new Track(new Metadata("spotify:track:a")))));
+        assertEquals(2, ExtensionMenus.artistItems(new Artist(new Metadata("spotify:artist:z"))).size());
+        ExtensionMenus.setFront(context, ExtensionMenus.ARTIST, false);
+        assertTrue(ExtensionMenus.preferFront(0));
+        assertFalse(ExtensionMenus.preferFront(1));
+    }
+
+    @Test
+    public void contextualFavoritesCanBeReorderedWithoutDuplicates() {
+        addPort();
+        ExtensionMenus.setContextFavorite(context, ExtensionMenus.PLAYLIST, "test_menu", true);
+        ExtensionMenus.setContextFavorite(context, ExtensionMenus.PLAYLIST, Extensions.SHUFFLE_PLUS, true);
+        ExtensionMenus.setContextFavorite(context, ExtensionMenus.PLAYLIST, "test_menu", true);
+        ExtensionMenus.moveFavorite(context, ExtensionMenus.PLAYLIST, Extensions.SHUFFLE_PLUS, -1);
+        assertEquals(Arrays.asList(Extensions.SHUFFLE_PLUS, "test_menu"),
+                ExtensionMenus.contextFavorites(context, ExtensionMenus.PLAYLIST));
+        assertFalse(ExtensionMenus.supportsContext(Extensions.SHUFFLE_PLUS, ExtensionMenus.ARTIST));
+        assertFalse(ExtensionMenus.supportsContext(Extensions.RANDOM_SONG, ExtensionMenus.TRACK));
+    }
+
+    @Test
+    public void reorderedTrackFavoritesRespectLimitAndDisabledState() {
+        addPort();
+        Port second = new Port("test_second", null, "Second port", "Second test port") {
+            @Override List<Action> trackActions(String uri) {
+                return Collections.singletonList(new Action("Second action", activity -> {}));
+            }
+        };
+        Extensions.add(() -> second);
+        try {
+            Extensions.setOn(context, "test_menu", true);
+            Extensions.setOn(context, second.id, true);
+            ExtensionMenus.setContextFavorite(context, ExtensionMenus.TRACK, "test_menu", true);
+            ExtensionMenus.setContextFavorite(context, ExtensionMenus.TRACK, second.id, true);
+            ExtensionMenus.moveFavorite(context, ExtensionMenus.TRACK, second.id, -1);
+            Track track = new Track(new Metadata("spotify:track:a"));
+            assertEquals(Arrays.asList("quick:test_second:Second action|Second action",
+                    "quick:test_menu:Track action|Track action", "more|Spicetify"), rows(ExtensionMenus.trackItems(track)));
+            ExtensionMenus.setDirectLimit(context, ExtensionMenus.TRACK, 1);
+            assertEquals(Arrays.asList("quick:test_second:Second action|Second action", "more|Spicetify"),
+                    rows(ExtensionMenus.trackItems(track)));
+            Extensions.setOn(context, second.id, false);
+            assertEquals(Arrays.asList("quick:test_menu:Track action|Track action", "more|Spicetify"),
+                    rows(ExtensionMenus.trackItems(track)));
+        } finally {
+            Extensions.setOn(context, second.id, false);
+            Extensions.PORTS.remove(second);
+        }
+    }
+
+    @Test
     public void favoriteWithSeveralActionsOpensOnlyItsOwnSheet() {
         ActivityTracker.install(context);
         Robolectric.buildActivity(Activity.class).setup();
@@ -294,7 +368,7 @@ public class ExtensionMenusTest {
         Extensions.setOn(context, "test_menu", true);
         ExtensionMenus.setFavorite(context, "test_menu", true);
         Track track = new Track(new Metadata("spotify:track:a"));
-        assertEquals(Arrays.asList("quick:test_menu|Menu port · Spicetify", "more|Spicetify"),
+        assertEquals(Arrays.asList("quick:test_menu|Menu port", "more|Spicetify"),
                 rows(ExtensionMenus.trackItems(track)));
         ExtensionMenus.onTrackItem("quick:test_menu", track);
         shadowOf(Looper.getMainLooper()).idle();
