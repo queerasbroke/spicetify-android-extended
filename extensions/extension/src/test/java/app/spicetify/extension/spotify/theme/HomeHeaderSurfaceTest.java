@@ -50,7 +50,7 @@ public class HomeHeaderSurfaceTest {
         try {
             assertEquals(HomeHeaderSurface.CLEAR, HomeHeaderSurface.load(c).style);
             prefs.edit().putBoolean("home_header_transparent", false).commit();
-            assertEquals(HomeHeaderSurface.ORIGINAL, HomeHeaderSurface.load(c).style);
+            assertEquals(HomeHeaderSurface.CLEAR, HomeHeaderSurface.load(c).style);
             HomeHeaderSurface.save(c, new HomeHeaderSurface.Design(HomeHeaderSurface.FLOATING, 120, -3, 60, 99, false));
             HomeHeaderSurface.Design d = HomeHeaderSurface.load(c);
             assertEquals(HomeHeaderSurface.FLOATING, d.style); assertEquals(100, d.opacity);
@@ -59,7 +59,7 @@ public class HomeHeaderSurfaceTest {
     }
     @Test public void floatingGeometryReservesSideSpaceAndClampsVerticalInset() {
         HomeHeaderSurface.Design d = new HomeHeaderSurface.Design(HomeHeaderSurface.FLOATING, 50, 18, 24, 4, true, 99);
-        assertEquals(18, HomeHeaderSurface.effectiveSpacing(d));
+        assertEquals(20, HomeHeaderSurface.effectiveSpacing(d));
         assertEquals(6, d.verticalInset);
         assertEquals(4, HomeHeaderSurface.effectiveSpacing(new HomeHeaderSurface.Design(HomeHeaderSurface.CLEAR, 50, 18, 24, 4, true)));
         assertEquals(0, HomeHeaderSurface.effectiveSpacing(HomeHeaderSurface.defaults(HomeHeaderSurface.ORIGINAL)));
@@ -79,8 +79,8 @@ public class HomeHeaderSurfaceTest {
             assertEquals(4, HomeHeaderSurface.EDITORIAL);
             assertEquals(5, HomeHeaderSurface.SOLID);
             prefs.edit().putInt("header_style", 0).commit();
-            assertEquals(HomeHeaderSurface.NATIVE, HomeHeaderSurface.load(c).style);
-            assertFalse(HomeHeaderSurface.enabled(c));
+            assertEquals(HomeHeaderSurface.CLEAR, HomeHeaderSurface.load(c).style);
+            assertTrue(HomeHeaderSurface.enabled(c));
             HomeHeaderSurface.Design d = HomeHeaderSurface.defaults(HomeHeaderSurface.SOLID);
             assertEquals(100, d.opacity);
             assertEquals(0, d.colorChoice);
@@ -101,15 +101,57 @@ public class HomeHeaderSurfaceTest {
         assertEquals(8, d.inset);
         assertEquals(3, d.verticalInset);
         assertEquals(30, d.opacity);
-        assertEquals(8, HomeHeaderSurface.effectiveSpacing(d));
+        assertEquals(10, HomeHeaderSurface.effectiveSpacing(d));
     }
-    @Test public void preferenceDefaultsToTransparentAndCanBeDisabled() {
+    @Test public void legacyDisableMigratesToClear() {
         Context c = RuntimeEnvironment.getApplication();
         c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE).edit().clear().commit();
         try {
             assertTrue(HomeHeaderSurface.enabled(c));
             HomeHeaderSurface.setEnabled(c, false);
-            assertFalse(HomeHeaderSurface.enabled(c));
+            assertTrue(HomeHeaderSurface.enabled(c));
+            assertEquals(HomeHeaderSurface.CLEAR, HomeHeaderSurface.load(c).style);
         } finally { c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE).edit().clear().commit(); }
+    }
+    @Test public void stylesRememberIndependentEditsAndKeepLastSelection() {
+        Context c=RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=c.getSharedPreferences("spicetify_theme",Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        try {
+            prefs.edit().putInt("header_style",HomeHeaderSurface.FLOATING).putInt("header_opacity",67).commit();
+            HomeHeaderSurface.Design capsule=HomeHeaderSurface.load(c).with(HomeHeaderSurface.CUSTOM_COLOR,Color.MAGENTA)
+                    .with(HomeHeaderSurface.COLOR_CHOICE,4).with(HomeHeaderSurface.BORDER_OPACITY,91);
+            HomeHeaderSurface.Design gradient=HomeHeaderSurface.loadStyle(c,HomeHeaderSurface.GRADIENT)
+                    .with(HomeHeaderSurface.END_OPACITY,93).with(HomeHeaderSurface.MIDPOINT,14).with(HomeHeaderSurface.DIRECTION,1);
+            HomeHeaderSurface.saveAll(c,gradient,new HomeHeaderSurface.Design[]{capsule,gradient});
+            assertEquals(HomeHeaderSurface.GRADIENT,HomeHeaderSurface.load(c).style);
+            assertEquals(93,HomeHeaderSurface.load(c).endOpacity);
+            assertEquals(14,HomeHeaderSurface.load(c).midpoint);
+            HomeHeaderSurface.Design restored=HomeHeaderSurface.loadStyle(c,HomeHeaderSurface.FLOATING);
+            assertEquals(67,restored.opacity); assertEquals(Color.MAGENTA,restored.customColor); assertEquals(91,restored.borderOpacity);
+            assertEquals(100,HomeHeaderSurface.loadStyle(c,HomeHeaderSurface.SOLID).opacity);
+        } finally {prefs.edit().clear().commit();}
+    }
+    @Test public void presetsRoundTripAndMalformedImportIsRejected() {
+        Context c=RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=c.getSharedPreferences("spicetify_theme",Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        try {
+            HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.GRADIENT)
+                    .with(HomeHeaderSurface.END_CHOICE,4).with(HomeHeaderSurface.END_COLOR,Color.RED)
+                    .with(HomeHeaderSurface.END_OPACITY,62).with(HomeHeaderSurface.MIDPOINT,120);
+            String encoded=HomeHeaderSurface.encode(d);
+            HomeHeaderSurface.Design restored=HomeHeaderSurface.decode(encoded);
+            assertEquals(95,restored.midpoint); assertEquals(Color.RED,restored.endColor);
+            assertEquals(encoded,HomeHeaderSurface.encode(restored));
+            java.util.Map<String,HomeHeaderSurface.Design> presets=new java.util.TreeMap<>();
+            presets.put("My gradient",d);
+            HomeHeaderSurface.saveAll(c,d,new HomeHeaderSurface.Design[]{d},presets);
+            assertEquals(encoded,HomeHeaderSurface.encode(HomeHeaderSurface.loadPresets(c).get("My gradient")));
+            presets.clear();
+            HomeHeaderSurface.saveAll(c,d,new HomeHeaderSurface.Design[]{d},presets);
+            assertTrue(HomeHeaderSurface.loadPresets(c).isEmpty());
+            try { HomeHeaderSurface.decode("{}"); fail("Invalid format accepted"); } catch(IllegalArgumentException expected) { }
+        } finally {prefs.edit().clear().commit();}
     }
 }
