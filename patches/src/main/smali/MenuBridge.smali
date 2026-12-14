@@ -113,6 +113,10 @@
     invoke-virtual {v9, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
     move-result v0
     if-eqz v0, :icon
+    invoke-static {v9}, Lapp/spicetify/extension/spotify/extensions/nativebridge/MenuBridge;->quickIcon(Ljava/lang/String;)Lp/ldz;
+    move-result-object v0
+    move-object/from16 p3, v0
+    goto :icon
     :tune_icon
     sget-object p3, Lp/scz;->c:Lp/scz;
     :icon
@@ -150,4 +154,168 @@
     new-instance v3, Lp/ygn;
     invoke-direct/range {v3 .. v12}, Lp/ygn;-><init>(Ljava/lang/String;Lp/ldz;Lp/ugn;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Integer;ZLp/qcc1;Lp/xgn;)V
     return-object v3
+.end method
+
+# Icons below are native Encore 16dp vector singleton classes from 9.2.4.2644.
+# Match port id, not the translated / dynamic action title. Unknown actions use Tune.
+.method private static quickIcon(Ljava/lang/String;)Lp/ldz;
+    .locals 3
+    :try_start
+    const-string v0, ":"
+    const/4 v1, 0x3
+    invoke-virtual {p0, v0, v1}, Ljava/lang/String;->split(Ljava/lang/String;I)[Ljava/lang/String;
+    move-result-object v0
+    array-length v1, v0
+    const/4 v2, 0x2
+    if-lt v1, v2, :fallback
+    const/4 v1, 0x1
+    aget-object v1, v0, v1
+    const-string v0, "bookmark"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_0
+    sget-object v0, Lp/v8z;->c:Lp/v8z;
+    return-object v0
+    :next_0
+    const-string v0, "play_next"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_1
+    sget-object v0, Lp/qaz;->c:Lp/qaz;
+    return-object v0
+    :next_1
+    const-string v0, "star_ratings"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_2
+    sget-object v0, Lp/xbz;->c:Lp/xbz;
+    return-object v0
+    :next_2
+    const-string v0, "find_duplicates"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_3
+    sget-object v0, Lp/a5z;->c:Lp/a5z;
+    return-object v0
+    :next_3
+    const-string v0, "extended_copy"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_4
+    sget-object v0, Lp/a5z;->c:Lp/a5z;
+    return-object v0
+    :next_4
+    const-string v0, "image_opener"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_5
+    sget-object v0, Lp/b7z;->c:Lp/b7z;
+    return-object v0
+    :next_5
+    const-string v0, "full_album_date"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_6
+    sget-object v0, Lp/mcz;->c:Lp/mcz;
+    return-object v0
+    :next_6
+    const-string v0, "what_it_means"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_7
+    sget-object v0, Lp/e7z;->c:Lp/e7z;
+    return-object v0
+    :next_7
+    const-string v0, "whats_that_genre"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_8
+    sget-object v0, Lp/e6z;->c:Lp/e6z;
+    return-object v0
+    :next_8
+    const-string v0, "who_added"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_9
+    sget-object v0, Lp/gaz;->c:Lp/gaz;
+    return-object v0
+    :next_9
+    const-string v0, "wikify"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_10
+    sget-object v0, Lp/d6z;->c:Lp/d6z;
+    return-object v0
+    :next_10
+    const-string v0, "yt_video"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_11
+    sget-object v0, Lp/adz;->c:Lp/adz;
+    return-object v0
+    :next_11
+    const-string v0, "writeify"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_12
+    sget-object v0, Lp/x5z;->c:Lp/x5z;
+    return-object v0
+    :next_12
+    const-string v0, "all_of_artist"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_13
+    sget-object v0, Lp/n3z;->c:Lp/n3z;
+    return-object v0
+    :next_13
+    const-string v0, "list_playlists_with_song"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_14
+    sget-object v0, Lp/gaz;->c:Lp/gaz;
+    return-object v0
+    :next_14
+    const-string v0, "play_without_context"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_15
+    sget-object v0, Lp/w8z;->c:Lp/w8z;
+    return-object v0
+    :next_15
+    const-string v0, "loopy_loop"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_16
+    sget-object v0, Lp/abz;->c:Lp/abz;
+    return-object v0
+    :next_16
+    const-string v0, "skip_song_part"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_17
+    sget-object v0, Lp/mbz;->c:Lp/mbz;
+    return-object v0
+    :next_17
+    const-string v0, "skip_after_time"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_18
+    sget-object v0, Lp/mcz;->c:Lp/mcz;
+    return-object v0
+    :next_18
+    const-string v0, "weighted_playlists"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
+    if-eqz v2, :next_19
+    sget-object v0, Lp/qbz;->c:Lp/qbz;
+    return-object v0
+    :next_19
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :failed
+    goto :fallback
+    :failed
+    move-exception v0
+    :fallback
+    sget-object v0, Lp/scz;->c:Lp/scz;
+    return-object v0
 .end method
