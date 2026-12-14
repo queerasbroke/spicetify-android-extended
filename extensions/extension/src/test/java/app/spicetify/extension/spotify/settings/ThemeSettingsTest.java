@@ -308,6 +308,28 @@ public class ThemeSettingsTest {
         }
     }
 
+    @Test @Config(shadows = Patched.class) public void liveStudioUsesOneScrollRegionAndFixedActions() throws Exception {
+        ThemeBackground.savePersonalImage(RuntimeEnvironment.getApplication(), ThemeBackgroundTest.png(8, 4));
+        try (var controller = appearance()) {
+            View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            row(root, "Live Studio").performClick();
+            Dialog studio = ShadowDialog.getLatestDialog();
+            try {
+                View editor = studio.getWindow().getDecorView();
+                List<ScrollView> scrolls = all(editor, ScrollView.class);
+                assertEquals(1, scrolls.size());
+                assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
+                assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
+                assertTrue(hasTextContaining(scrolls.get(0), "Vertical position"));
+                assertTrue(hasTextContaining(scrolls.get(0), "Continuous background"));
+                button(studio, "Enlarge").performClick();
+                assertEquals(View.GONE, scrolls.get(0).getVisibility());
+                button(studio, "Controls").performClick();
+                assertEquals(View.VISIBLE, scrolls.get(0).getVisibility());
+            } finally { studio.dismiss(); }
+        }
+    }
+
     @Test public void aThemeThatCannotApplyIsNotSaved() {
         // Without the patch's role table, no theme can take effect.
         try (var controller = appearance()) {
