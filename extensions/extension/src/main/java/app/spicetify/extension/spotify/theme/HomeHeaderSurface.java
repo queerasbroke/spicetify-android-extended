@@ -12,6 +12,7 @@ import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
 import android.content.SharedPreferences;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -141,11 +142,23 @@ public final class HomeHeaderSurface {
         }
     }
 
+    /** Colored outline shadows are available from Android 9 (API 28) only. */
+    private static void clearShadowColors(View view) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (view.getOutlineAmbientShadowColor() != Color.TRANSPARENT) {
+                view.setOutlineAmbientShadowColor(Color.TRANSPARENT);
+            }
+            if (view.getOutlineSpotShadowColor() != Color.TRANSPARENT) {
+                view.setOutlineSpotShadowColor(Color.TRANSPARENT);
+            }
+        }
+        // On API 24–27 keep the existing outline behavior rather than alter clipping or Z-order.
+    }
+
     static void clearSurface(View header, View gradient) {
         clearBackground(header);
         // Keep elevation/translationZ for drawing order and sticky filters, but remove both shadow colors.
-        if (header.getOutlineAmbientShadowColor() != Color.TRANSPARENT) header.setOutlineAmbientShadowColor(Color.TRANSPARENT);
-        if (header.getOutlineSpotShadowColor() != Color.TRANSPARENT) header.setOutlineSpotShadowColor(Color.TRANSPARENT);
+        clearShadowColors(header);
         if (gradient != null) clearBackground(gradient);
     }
 
@@ -220,8 +233,7 @@ public final class HomeHeaderSurface {
                         if (v.getPaddingLeft() != l || v.getPaddingTop() != t || v.getPaddingRight() != r || v.getPaddingBottom() != b)
                             v.setPadding(l,t,r,b);
                     }
-                    if (v.getOutlineAmbientShadowColor() != Color.TRANSPARENT) v.setOutlineAmbientShadowColor(Color.TRANSPARENT);
-                    if (v.getOutlineSpotShadowColor() != Color.TRANSPARENT) v.setOutlineSpotShadowColor(Color.TRANSPARENT);
+                    clearShadowColors(v);
                     if (g != null) clearBackground(g);
                 }
             }
