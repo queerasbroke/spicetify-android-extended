@@ -21,6 +21,7 @@ import android.widget.Toast;
 import android.widget.TextView;
 import app.spicetify.extension.spotify.theme.SpicetifyTheme;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
+import app.spicetify.extension.spotify.theme.HomeHeaderSurface;
 import app.spicetify.extension.spotify.theme.ThemeException;
 import app.spicetify.extension.spotify.theme.ThemePresets;
 import app.spicetify.extension.spotify.theme.ThemeResolver;
@@ -126,6 +127,8 @@ final class ThemeSettings {
         if (ThemeBackground.hasImage(activity)) {
             SpotifyStyle.actionRow(content, "Live Studio", "Preview your image and adjust blur, dimming, opacity and framing before applying.",
                     view -> VisualFreedomStudio.open(activity));
+            SpotifyStyle.actionRow(content, "Home Header Studio", "Current: " + HomeHeaderSurface.STYLE_NAMES[HomeHeaderSurface.load(activity).style]
+                    + " · Edit layout and surface with a preview.", view -> VisualFreedomStudio.openHeader(activity));
             SpotifyStyle.actionRow(content, "Home layout diagnostic", "Copy technical layout metadata after returning to Home.",
                     view -> HomeLayoutDiagnostic.arm(activity.hostActivity()));
             ThemeBackground.Adjustments current = ThemeBackground.adjustments(activity);

@@ -18,9 +18,12 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.RadioGroup;
+import android.widget.RadioButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
+import app.spicetify.extension.spotify.theme.HomeHeaderSurface;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -29,13 +32,18 @@ final class VisualFreedomStudio {
     private VisualFreedomStudio() {}
 
     static void open(SpicetifySettingsScreen activity) {
-        Editor editor = new Editor(activity);
+        Editor editor = new Editor(activity, false);
         editor.show();
     }
+
+    static void openHeader(SpicetifySettingsScreen activity) { new Editor(activity, true).show(); }
 
     private static final class Editor {
         final SpicetifySettingsScreen activity;
         final ThemeBackground.Adjustments original;
+        final boolean headerOnly;
+        final HomeHeaderSurface.Design originalHeader;
+        HomeHeaderSurface.Design draftHeader;
         final Handler main = new Handler(Looper.getMainLooper());
         final ExecutorService worker = Executors.newSingleThreadExecutor();
         final Preview preview;
@@ -48,8 +56,9 @@ final class VisualFreedomStudio {
         Runnable pending;
         Button compare;
 
-        Editor(SpicetifySettingsScreen activity) {
-            this.activity = activity;
+        Editor(SpicetifySettingsScreen activity, boolean headerOnly) {
+            this.activity = activity; this.headerOnly = headerOnly;
+            originalHeader = HomeHeaderSurface.load(activity); draftHeader = originalHeader;
             original = ThemeBackground.adjustments(activity);
             draft = original;
             preview = new Preview(activity);
@@ -83,7 +92,8 @@ final class VisualFreedomStudio {
                 expand.setText(enlarged ? "Controls" : "Enlarge");
             });
             reset.setOnClickListener(v -> {
-                draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true);
+                if (headerOnly) draftHeader = HomeHeaderSurface.defaults(HomeHeaderSurface.CLEAR);
+                else draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true);
                 before = false; updateCompare(); buildControls(); scroll.scrollTo(0, 0); render();
             });
             buildControls();
@@ -97,13 +107,14 @@ final class VisualFreedomStudio {
             Button apply = compactButton("Apply", true);
             apply.setOnClickListener(v -> {
                 if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return; }
-                ThemeBackground.saveAdjustments(activity, draft);
+                if (headerOnly) HomeHeaderSurface.save(activity, draftHeader);
+                else ThemeBackground.saveAdjustments(activity, draft);
                 PatchSettings.markRestartRequired();
                 activity.refresh();
                 dialog.dismiss();
             });
             footer.addView(apply, new LinearLayout.LayoutParams(0, -2, 1));
-            dialog.setContentView(SpotifyStyle.screen(dialog, "Live Studio", body, footer, false));
+            dialog.setContentView(SpotifyStyle.screen(dialog, headerOnly ? "Home Header Studio" : "Live Studio", body, footer, false));
             dialog.setOnDismissListener(ignored -> close());
             dialog.show();
             if (dialog.getWindow() != null) dialog.getWindow().setLayout(
@@ -143,6 +154,7 @@ final class VisualFreedomStudio {
 
         void buildControls() {
             controls.removeAllViews();
+            if (headerOnly) { buildHeaderControls(); return; }
             SpotifyStyle.toggleRow(controls, "Blur background image", "Use the same blur as the actual background.", draft.blur,
                     (button, checked) -> { draft = new ThemeBackground.Adjustments(checked, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, draft.singleLayer); edited(); });
             slider("Blur strength (0 = auto)", 0, 24, draft.strength, "", 0);
@@ -154,6 +166,53 @@ final class VisualFreedomStudio {
             SpotifyStyle.toggleRow(controls, "Continuous background", "Avoid drawing a second cropped image. Turn off if a page hides the background.", draft.singleLayer,
                     (button, checked) -> { draft = new ThemeBackground.Adjustments(draft.blur, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, checked); edited(); });
             controls.addView(SpotifyStyle.body(activity, "Sample layout, not the live Spotify page. Apply saves your edits; restart once to see the actual result."));
+        }
+
+        void buildHeaderControls() {
+            controls.addView(SpotifyStyle.body(activity, "Header style · native filters are preserved"));
+            RadioGroup styles = new RadioGroup(activity);
+            styles.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < HomeHeaderSurface.STYLE_NAMES.length; i++) {
+                RadioButton radio = new RadioButton(activity); radio.setId(View.generateViewId());
+                radio.setText(HomeHeaderSurface.STYLE_NAMES[i]); SpotifyStyle.style(radio);
+                styles.addView(radio); if (i == draftHeader.style) styles.check(radio.getId());
+            }
+            controls.addView(styles);
+            styles.setOnCheckedChangeListener((g, id) -> {
+                View v = g.findViewById(id); if (v == null) return;
+                int index = g.indexOfChild(v); if (index < 0) return;
+                draftHeader = HomeHeaderSurface.defaults(index); buildControls(); edited();
+            });
+            if (draftHeader.style != HomeHeaderSurface.ORIGINAL) {
+                if (draftHeader.style != HomeHeaderSurface.CLEAR) {
+                    headerSlider("Surface opacity", 100, draftHeader.opacity, "%", 0);
+                    if (draftHeader.style != HomeHeaderSurface.GRADIENT) headerSlider("Surface side inset", 20, draftHeader.inset, " dp", 1);
+                    if (draftHeader.style == HomeHeaderSurface.FLOATING) {
+                        headerSlider("Corner radius", 32, draftHeader.radius, " dp", 2);
+                        SpotifyStyle.toggleRow(controls, "Capsule outline", "Use the theme accent for a subtle outline.", draftHeader.outline,
+                                (button, checked) -> { draftHeader = new HomeHeaderSurface.Design(draftHeader.style, draftHeader.opacity, draftHeader.inset, draftHeader.radius, draftHeader.spacing, checked); edited(); });
+                    }
+                }
+                headerSlider("Filter row side padding", 12, draftHeader.spacing, " dp", 3);
+            }
+            controls.addView(SpotifyStyle.body(activity, "Sample of the Home header. Native chip shapes and actions are unchanged. Apply and restart to see the real layout."));
+        }
+
+        void headerSlider(String title, int max, int value, String suffix, int field) {
+            TextView label = SpotifyStyle.body(activity, title + ": " + value + suffix); controls.addView(label);
+            SeekBar bar = new SeekBar(activity); bar.setMax(max); bar.setProgress(value); bar.setContentDescription(title);
+            ColorStateList tint = ColorStateList.valueOf(SpotifyStyle.accent()); bar.setProgressTintList(tint); bar.setThumbTintList(tint);
+            controls.addView(bar, new LinearLayout.LayoutParams(-1, SpotifyStyle.dp(activity, 40)));
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seek, int v, boolean fromUser) {
+                    label.setText(title + ": " + v + suffix); if (!fromUser) return;
+                    HomeHeaderSurface.Design d = draftHeader;
+                    draftHeader = new HomeHeaderSurface.Design(d.style, field == 0 ? v : d.opacity, field == 1 ? v : d.inset,
+                            field == 2 ? v : d.radius, field == 3 ? v : d.spacing, d.outline); edited();
+                }
+                @Override public void onStartTrackingTouch(SeekBar seek) { }
+                @Override public void onStopTrackingTouch(SeekBar seek) { }
+            });
         }
 
         void slider(String title, int min, int max, int value, String suffix, int field) {
@@ -184,6 +243,7 @@ final class VisualFreedomStudio {
         void render() {
             ThemeBackground.Adjustments value = before ? original : draft;
             preview.value = value;
+            preview.header = before ? originalHeader : draftHeader;
             int ticket = ++generation;
             if (pending != null) main.removeCallbacks(pending);
             if (source == null) { preview.invalidate(); return; }
@@ -225,6 +285,7 @@ final class VisualFreedomStudio {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Drawable image;
         ThemeBackground.Adjustments value;
+        HomeHeaderSurface.Design header;
         String message = "Loading image…";
         Preview(Context context) { super(context); setContentDescription("Background preview with sample Spotify Home layout"); }
         void setImage(Bitmap bitmap, ThemeBackground.Adjustments options) {
@@ -247,14 +308,20 @@ final class VisualFreedomStudio {
             c.scale(w / 180f, h / 360f);
             if (value != null && image != null) {
                 int accent = SpotifyStyle.accent(), surface = SpotifyStyle.surface();
-                if (!value.singleLayer) rect(c, 2, 2, 178, 48, surface, 20, 0);
+                HomeHeaderSurface.Design hd = header == null ? HomeHeaderSurface.load(getContext()) : header;
+                float dp = 180f / Math.max(1f, m.widthPixels / m.density);
+                if (hd.style == HomeHeaderSurface.ORIGINAL) rect(c, 2, 2, 178, 48, surface, 60, 0);
+                else HomeHeaderSurface.drawDesign(c, paint, 0, 0, 180, 46, 16, 46, dp, hd, surface, accent);
                 text(c, "03:19", 7, 12, 7, Color.WHITE, false);
+                float pad = hd.style == HomeHeaderSurface.ORIGINAL ? 0 : hd.spacing * dp;
+                c.save(); c.clipRect(pad, 16, 180-pad, 48); c.translate(pad, 0);
                 rect(c, 7, 23, 22, 38, accent, 100, 8);
                 String[] chips = {"All", "Random", "Music"};
                 for (int i=0;i<chips.length;i++) {
                     rect(c, 27+i*49, 22, 72+i*49, 39, i==0?accent:surface, 100, 9);
                     text(c, chips[i], 32+i*49, 33, 8, i==0?SpotifyStyle.onColor(accent):Color.WHITE, false);
                 }
+                c.restore();
                 String[] names = {"DJ", "Kylie Mix", "80s Pop", "French House", "Glitch Pop", "Indie"};
                 int[] colors = {0xff376dba,0xffa14668,0xff358963,0xffa17a52,0xff8464b1,0xff8c708c};
                 for (int i=0;i<names.length;i++) {
