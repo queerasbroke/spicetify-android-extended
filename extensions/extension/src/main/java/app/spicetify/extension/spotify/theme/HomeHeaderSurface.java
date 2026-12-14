@@ -31,33 +31,43 @@ public final class HomeHeaderSurface {
     public static final String[] STYLE_NAMES = {"Original", "Clear", "Floating capsule", "Soft gradient", "Editorial line"};
 
     public static final class Design {
-        public final int style, opacity, inset, radius, spacing;
+        public final int style, opacity, inset, radius, spacing, verticalInset;
         public final boolean outline;
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline) {
+            this(style, opacity, inset, radius, spacing, outline, 2);
+        }
+        public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline, int verticalInset) {
             this.style = clamp(style, 0, 4); this.opacity = clamp(opacity, 0, 100);
             this.inset = clamp(inset, 0, 20); this.radius = clamp(radius, 0, 32);
             this.spacing = clamp(spacing, 0, 12); this.outline = outline;
+            this.verticalInset = clamp(verticalInset, 0, 6);
         }
     }
     private static int clamp(int n, int lo, int hi) { return Math.max(lo, Math.min(hi, n)); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE); }
     public static Design defaults(int style) {
-        return new Design(style, style == EDITORIAL ? 75 : 35, 8, 24, style == CLEAR || style == ORIGINAL ? 0 : 4, true);
+        return new Design(style, style == EDITORIAL ? 75 : 35, 4, 24, 0, true);
     }
     public static Design load(Context c) {
         SharedPreferences p = prefs(c);
         int style = p.getInt("header_style", p.getBoolean(PREF, true) ? CLEAR : ORIGINAL);
         Design d = defaults(style);
         return new Design(style, p.getInt("header_opacity", d.opacity), p.getInt("header_inset", d.inset),
-                p.getInt("header_radius", d.radius), p.getInt("header_spacing", d.spacing), p.getBoolean("header_outline", d.outline));
+                p.getInt("header_radius", d.radius), p.getInt("header_spacing", d.spacing), p.getBoolean("header_outline", d.outline), p.getInt("header_vertical_inset", d.verticalInset));
     }
     public static void save(Context c, Design d) {
         prefs(c).edit().putInt("header_style", d.style).putInt("header_opacity", d.opacity)
                 .putInt("header_inset", d.inset).putInt("header_radius", d.radius).putInt("header_spacing", d.spacing)
-                .putBoolean("header_outline", d.outline).putBoolean(PREF, d.style != ORIGINAL).apply();
+                .putInt("header_vertical_inset", d.verticalInset).putBoolean("header_outline", d.outline).putBoolean(PREF, d.style != ORIGINAL).apply();
     }
     public static boolean enabled(Context context) { return load(context).style != ORIGINAL; }
     public static void setEnabled(Context context, boolean enabled) { save(context, defaults(enabled ? CLEAR : ORIGINAL)); }
+
+    /** Keep native controls within a floating capsule's horizontal bounds, without scaling touch targets. */
+    public static int effectiveSpacing(Design d) {
+        if (d.style == ORIGINAL) return 0;
+        return d.style == FLOATING ? Math.max(d.spacing, d.inset) : d.spacing;
+    }
 
     /** Same surface geometry in the editor and installed header. dp is pixels per design dp. */
     public static void drawDesign(Canvas c, Paint paint, float left, float top, float right, float bottom,
@@ -67,7 +77,8 @@ public final class HomeHeaderSurface {
         int alpha = Math.round(d.opacity * 255 / 100f);
         paint.setShader(null); paint.setStyle(Paint.Style.FILL);
         if (d.style == FLOATING) {
-            float t = Math.max(top, rowTop + dp), b = Math.min(bottom, rowBottom - dp);
+            float vertical = Math.min(d.verticalInset * dp, Math.max(0, (rowBottom - rowTop - 36 * dp) / 2));
+            float t = Math.max(top, rowTop + vertical), b = Math.min(bottom, rowBottom - vertical);
             if (b <= t) return;
             RectF r = new RectF(left + inset, t, right - inset, b);
             float radius = Math.min(d.radius * dp, r.height() / 2);
@@ -210,7 +221,7 @@ public final class HomeHeaderSurface {
                         paddedRow = new WeakReference<>(row); baseLeft = row.getPaddingLeft(); baseRight = row.getPaddingRight();
                         decoration = null;
                     }
-                    int extra = Math.round(design.spacing * row.getResources().getDisplayMetrics().density);
+                    int extra = Math.round(effectiveSpacing(design) * row.getResources().getDisplayMetrics().density);
                     int l = baseLeft + extra, r = baseRight + extra;
                     if (row.getPaddingLeft() != l || row.getPaddingRight() != r)
                         row.setPadding(l, row.getPaddingTop(), r, row.getPaddingBottom());
