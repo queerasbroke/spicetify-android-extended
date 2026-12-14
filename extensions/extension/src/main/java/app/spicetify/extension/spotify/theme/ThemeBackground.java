@@ -33,6 +33,10 @@ public final class ThemeBackground {
     private static final String PERSONAL = "spicetify_personal_background";
     private static final String DIM = "personal_background_dim";
     private static final String STRENGTH = "personal_background_blur_strength";
+    private static final String SINGLE = "personal_background_single_layer";
+    private static final String ZOOM = "personal_background_zoom";
+    private static final String X = "personal_background_x";
+    private static final String Y = "personal_background_y";
     private static final String SURFACE = "personal_background_surface_opacity";
     /** The blur works on a copy no larger than this on either side, which drawing scales up; blurred, it loses nothing. */
     private static final int BLUR_SIZE = 540;
@@ -58,11 +62,14 @@ public final class ThemeBackground {
             cached = decode(file, activity);
             if (cached == null) return;
         }
-        activity.getWindow().setBackgroundDrawable(new CenterCrop(cached, dimPercent(activity)));
+        Adjustments options = adjustments(activity);
+        activity.getWindow().setBackgroundDrawable(new CenterCrop(cached, options));
         // SpotifyMainActivity.onCreate paints android:id/content opaque black, above the window.
         View content = activity.findViewById(android.R.id.content);
         if (content != null) content.setBackground(null);
-        mainContent.setBackground(new CenterCrop(cached, dimPercent(activity)));
+        // A single window-sized image avoids independent crops in the main content.
+        // Legacy mode is available if a Spotify surface obscures the window.
+        mainContent.setBackground(options.singleLayer ? null : new CenterCrop(cached, options));
     }
 
     /** Whether an image is saved to draw behind Spotify. */
@@ -140,6 +147,57 @@ public final class ThemeBackground {
         cached = null;
     }
 
+    /** Unsaved editor values; only saveAdjustments persists them. */
+    public static final class Adjustments {
+        public final boolean blur, singleLayer;
+        public final int strength, dim, opacity, zoom, x, y;
+        public Adjustments(boolean blur, int strength, int dim, int opacity, int zoom, int x, int y, boolean singleLayer) {
+            this.blur = blur;
+            this.strength = Math.max(0, Math.min(24, strength));
+            this.dim = percent(dim);
+            this.opacity = percent(opacity);
+            this.zoom = Math.max(100, Math.min(200, zoom));
+            this.x = percent(x);
+            this.y = percent(y);
+            this.singleLayer = singleLayer;
+        }
+    }
+
+    public static Adjustments adjustments(Context context) {
+        SharedPreferences p = preferences(context);
+        return new Adjustments(blurEnabled(context), blurStrength(context), dimPercent(context), surfacePercent(context),
+                p.getInt(ZOOM, 100), p.getInt(X, 50), p.getInt(Y, 50), p.getBoolean(SINGLE, true));
+    }
+
+    public static void saveAdjustments(Context context, Adjustments value) {
+        preferences(context).edit().putBoolean(BLUR, value.blur).putInt(STRENGTH, value.strength)
+                .putInt(DIM, value.dim).putInt(SURFACE, value.opacity).putInt(ZOOM, value.zoom)
+                .putInt(X, value.x).putInt(Y, value.y).putBoolean(SINGLE, value.singleLayer).apply();
+        cached = null;
+    }
+
+    /** A separate bitmap, decoded without changing the active theme or cache. Call off the UI thread. */
+    public static Bitmap previewSource(Context context) {
+        return decodeSource(activeFile(context), context);
+    }
+
+    /** Uses precisely the same blur algorithm and working size as the installed background. */
+    public static Bitmap previewBlur(Bitmap source, int strength) {
+        float scale = Math.min(1f, (float) BLUR_SIZE / Math.max(source.getWidth(), source.getHeight()));
+        Bitmap small = scale == 1f ? source : Bitmap.createScaledBitmap(source,
+                Math.max(1, Math.round(source.getWidth() * scale)), Math.max(1, Math.round(source.getHeight() * scale)), true);
+        try {
+            return blur(small, strength == 0 ? Math.max(2, small.getHeight() / 80) : Math.max(1, Math.min(24, strength)));
+        } finally {
+            if (small != source) small.recycle();
+        }
+    }
+
+    /** Same drawing geometry and dimming as Spotify's installed background. */
+    public static Drawable previewDrawable(Bitmap bitmap, Adjustments value) {
+        return new CenterCrop(bitmap, value);
+    }
+
     /** Decodes just the image's size, refusing bytes Android can't read as an image. */
     public static BitmapFactory.Options bounds(byte[] image) throws IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -208,23 +266,24 @@ public final class ThemeBackground {
      * small copy, which costs little time or memory.
      */
     private static Bitmap decode(File file, Activity activity) {
+        Bitmap image = decodeSource(file, activity);
+        if (image == null || !blurEnabled(activity)) return image;
+        try {
+            return previewBlur(image, blurStrength(activity));
+        } finally {
+            image.recycle();
+        }
+    }
+
+    private static Bitmap decodeSource(File file, Context context) {
         BitmapFactory.Options size = new BitmapFactory.Options();
         size.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getPath(), size);
-
-        DisplayMetrics display = activity.getResources().getDisplayMetrics();
+        if (size.outWidth <= 0 || size.outHeight <= 0) return null;
+        DisplayMetrics display = context.getResources().getDisplayMetrics();
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = sampleSize(size.outWidth, size.outHeight, Math.max(display.widthPixels, display.heightPixels));
-        Bitmap image = BitmapFactory.decodeFile(file.getPath(), options);
-        if (image == null || !blurEnabled(activity)) return image;
-        float scale = Math.min(1f, (float) BLUR_SIZE / Math.max(image.getWidth(), image.getHeight()));
-        Bitmap small = scale == 1f ? image : Bitmap.createScaledBitmap(image,
-                Math.max(1, Math.round(image.getWidth() * scale)), Math.max(1, Math.round(image.getHeight() * scale)), true);
-        if (small != image) image.recycle();
-        int strength = blurStrength(activity);
-        Bitmap blurred = blur(small, strength == 0 ? Math.max(2, small.getHeight() / 80) : strength);
-        small.recycle();
-        return blurred;
+        return BitmapFactory.decodeFile(file.getPath(), options);
     }
 
     /** Three box blurs in a row approximate a Gaussian blur. */
@@ -291,24 +350,28 @@ public final class ThemeBackground {
         private final Matrix matrix = new Matrix();
 
         private final int scrim;
+        private final Adjustments options;
 
-        CenterCrop(Bitmap bitmap, int dimPercent) {
+        CenterCrop(Bitmap bitmap, Adjustments options) {
             this.bitmap = bitmap;
-            this.scrim = Math.round(255 * dimPercent / 100f) << 24;
+            this.options = options;
+            this.scrim = Math.round(255 * options.dim / 100f) << 24;
         }
 
         @Override
         protected void onBoundsChange(Rect bounds) {
             float scale = Math.max((float) bounds.width() / bitmap.getWidth(), (float) bounds.height() / bitmap.getHeight());
+            scale *= options.zoom / 100f;
             matrix.setScale(scale, scale);
-            matrix.postTranslate((bounds.width() - bitmap.getWidth() * scale) / 2f,
-                    (bounds.height() - bitmap.getHeight() * scale) / 2f);
+            matrix.postTranslate(bounds.left + (bounds.width() - bitmap.getWidth() * scale) * options.x / 100f,
+                    bounds.top + (bounds.height() - bitmap.getHeight() * scale) * options.y / 100f);
         }
 
         @Override
         public void draw(Canvas canvas) {
             canvas.save();
             canvas.clipRect(getBounds());
+            canvas.drawColor(0xFF000000);
             canvas.drawBitmap(bitmap, matrix, paint);
             canvas.drawColor(scrim);
             canvas.restore();
