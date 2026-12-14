@@ -18,6 +18,10 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
+import java.util.Map;
+import java.util.TreeMap;
+import org.json.JSONObject;
+import org.json.JSONException;
 
 /** Targets only the Home filter bar identified by the device layout report. */
 public final class HomeHeaderSurface {
@@ -29,12 +33,20 @@ public final class HomeHeaderSurface {
 
     // Keep the persisted IDs 0–4 stable; append Solid to avoid migrating existing designs.
     public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5;
-    public static final String[] STYLE_NAMES = {"Native", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid"};
-    public static final String[] COLOR_NAMES = {"Theme", "Black", "White", "Theme accent"};
-
+    // Index zero is reserved for legacy IDs, not offered in the editor.
+    public static final String[] STYLE_NAMES = {"Retired", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid"};
+    public static final String[] COLOR_NAMES = {"Theme", "Black", "White", "Theme accent", "Custom HEX"};
+    public static final String[] DIRECTIONS = {"Top to bottom", "Bottom to top", "Left to right", "Right to left", "Diagonal"};
+    public static final int OPACITY=0, INSET=1, RADIUS=2, SPACING=3, VERTICAL=4, COLOR_CHOICE=5,
+            CUSTOM_COLOR=6, OUTLINE=7, BORDER_COLOR=8, BORDER_OPACITY=9, BORDER_WIDTH=10,
+            END_COLOR=11, END_OPACITY=12, DIRECTION=13, MIDPOINT=14, LINE_WIDTH=15, BORDER_CHOICE=16, END_CHOICE=17;
+    private static final String[] KEYS = {"opacity", "inset", "radius", "spacing", "vertical_inset", "color_choice", "custom_color",
+            "outline_int", "border_color", "border_opacity", "border_width", "end_color", "end_opacity", "direction", "midpoint", "line_width", "border_choice", "end_choice"};
     public static final class Design {
         public final int style, opacity, inset, radius, spacing, verticalInset, colorChoice;
+        public final int customColor, borderColor, borderOpacity, borderWidth, endColor, endOpacity, direction, midpoint, lineWidth, borderChoice, endChoice;
         public final boolean outline;
+        private final int[] values;
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline) {
             this(style, opacity, inset, radius, spacing, outline, 2);
         }
@@ -42,90 +54,178 @@ public final class HomeHeaderSurface {
             this(style, opacity, inset, radius, spacing, outline, verticalInset, 0);
         }
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline, int verticalInset, int colorChoice) {
-            this.style = clamp(style, NATIVE, SOLID); this.opacity = clamp(opacity, 0, 100);
-            this.inset = clamp(inset, 0, 20); this.radius = clamp(radius, 0, 32);
-            this.spacing = clamp(spacing, 0, 12); this.outline = outline;
-            this.verticalInset = clamp(verticalInset, 0, 6);
-            this.colorChoice = clamp(colorChoice, 0, COLOR_NAMES.length - 1);
+            this(style, new int[]{opacity, inset, radius, spacing, verticalInset, colorChoice, 0xffb68de8,
+                    outline ? 1 : 0, 0xffe5c9ff, Math.round(clamp(opacity,0,100)*.75f), 2,
+                    0xff30192f, 0, 0, 50, 2, 3, 0});
+        }
+        private Design(int style, int[] input) {
+            this.style = validStyle(style);
+            values = input.clone();
+            opacity = values[OPACITY] = clamp(values[OPACITY],0,100);
+            inset = values[INSET] = clamp(values[INSET],0,20);
+            radius = values[RADIUS] = clamp(values[RADIUS],0,32);
+            spacing = values[SPACING] = clamp(values[SPACING],0,12);
+            verticalInset = values[VERTICAL] = clamp(values[VERTICAL],0,6);
+            colorChoice = values[COLOR_CHOICE] = clamp(values[COLOR_CHOICE],0,4);
+            customColor = values[CUSTOM_COLOR] |= 0xff000000;
+            outline = (values[OUTLINE] = clamp(values[OUTLINE],0,1)) == 1;
+            borderColor = values[BORDER_COLOR] |= 0xff000000;
+            borderOpacity = values[BORDER_OPACITY] = clamp(values[BORDER_OPACITY],0,100);
+            borderWidth = values[BORDER_WIDTH] = clamp(values[BORDER_WIDTH],0,8);
+            endColor = values[END_COLOR] |= 0xff000000;
+            endOpacity = values[END_OPACITY] = clamp(values[END_OPACITY],0,100);
+            direction = values[DIRECTION] = clamp(values[DIRECTION],0,DIRECTIONS.length-1);
+            midpoint = values[MIDPOINT] = clamp(values[MIDPOINT],5,95);
+            lineWidth = values[LINE_WIDTH] = clamp(values[LINE_WIDTH],1,8);
+            borderChoice = values[BORDER_CHOICE] = clamp(values[BORDER_CHOICE],0,4);
+            endChoice = values[END_CHOICE] = clamp(values[END_CHOICE],0,4);
+        }
+        public Design with(int field, int value) {
+            int[] copy = values.clone(); copy[field] = value; return new Design(style, copy);
         }
     }
+    private static int validStyle(int style) { return style >= CLEAR && style <= SOLID ? style : CLEAR; }
     private static int clamp(int n, int lo, int hi) { return Math.max(lo, Math.min(hi, n)); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE); }
     public static Design defaults(int style) {
         if (style == FLOATING) return new Design(style, 30, 8, 24, 0, true, 3);
         if (style == SOLID) return new Design(style, 100, 0, 0, 0, false, 0);
-        return new Design(style, style == EDITORIAL ? 75 : 35, 4, 24, 0, true);
+        if (style == EDITORIAL) return new Design(style, 75, 4, 24, 0, true, 1);
+        return new Design(style, 35, 4, 24, 0, true);
     }
     public static Design load(Context c) {
+        return loadStyle(c, validStyle(prefs(c).getInt("header_style", CLEAR)));
+    }
+    public static Design loadStyle(Context c, int style) {
+        style = validStyle(style);
         SharedPreferences p = prefs(c);
-        int style = p.getInt("header_style", p.getBoolean(PREF, true) ? CLEAR : ORIGINAL);
         Design d = defaults(style);
-        return new Design(style, p.getInt("header_opacity", d.opacity), p.getInt("header_inset", d.inset),
-                p.getInt("header_radius", d.radius), p.getInt("header_spacing", d.spacing), p.getBoolean("header_outline", d.outline), p.getInt("header_vertical_inset", d.verticalInset), p.getInt("header_color_choice", d.colorChoice));
-    }
-    public static void save(Context c, Design d) {
-        prefs(c).edit().putInt("header_style", d.style).putInt("header_opacity", d.opacity)
-                .putInt("header_inset", d.inset).putInt("header_radius", d.radius).putInt("header_spacing", d.spacing)
-                .putInt("header_vertical_inset", d.verticalInset).putInt("header_color_choice", d.colorChoice).putBoolean("header_outline", d.outline).putBoolean(PREF, d.style != ORIGINAL).apply();
-    }
-    public static boolean enabled(Context context) { return load(context).style != ORIGINAL; }
-    public static void setEnabled(Context context, boolean enabled) { save(context, defaults(enabled ? CLEAR : ORIGINAL)); }
-
-    /** Keep native controls within a floating capsule's horizontal bounds, without scaling touch targets. */
-    public static int effectiveSpacing(Design d) {
-        if (d.style == ORIGINAL) return 0;
-        return d.style == FLOATING ? Math.max(d.spacing, d.inset) : d.spacing;
-    }
-
-    /** Choice only affects the drawn surface, never native labels, artwork or icons. */
-    public static int designColor(Design d, int surface, int accent) {
-        switch (d.colorChoice) {
-            case 1: return Color.BLACK;
-            case 2: return Color.WHITE;
-            case 3: return accent;
-            default: return d.style == EDITORIAL ? accent : surface;
+        String prefix = "header_v3_" + style + "_";
+        if (p.contains(prefix + KEYS[0])) {
+            int[] v = d.values.clone();
+            for (int i=0;i<KEYS.length;i++) v[i] = p.getInt(prefix + KEYS[i], v[i]);
+            return new Design(style,v);
         }
+        // Only the last actually saved style has legacy settings. Never copy it into other slots.
+        if (p.getInt("header_style", CLEAR) != style || !p.contains("header_style")) return d;
+        return new Design(style, p.getInt("header_opacity", d.opacity), p.getInt("header_inset", d.inset),
+                p.getInt("header_radius", d.radius), p.getInt("header_spacing", d.spacing), p.getBoolean("header_outline", d.outline),
+                style == EDITORIAL ? 1 : p.getInt("header_vertical_inset", d.verticalInset), p.getInt("header_color_choice", d.colorChoice));
     }
+    public static void save(Context c, Design d) { saveAll(c, d, new Design[]{d}); }
+    public static void saveAll(Context c, Design selected, Design[] designs) { saveAll(c,selected,designs,null); }
+    public static void saveAll(Context c, Design selected, Design[] designs, Map<String,Design> presets) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (presets != null) {
+            JSONObject json = new JSONObject();
+            try {
+                for (Map.Entry<String,Design> entry : presets.entrySet()) json.put(entry.getKey(),encode(entry.getValue()));
+                e.putString("header_v3_presets",json.toString());
+            } catch (JSONException ex) { throw new IllegalArgumentException("Invalid preset",ex); }
+        }
+        for (Design d : designs) if (d != null) writeSlot(e,d);
+        writeSlot(e,selected);
+        // Mirror the selected design in the old keys for rollback to 1.2.
+        e.putInt("header_style", selected.style).putInt("header_opacity", selected.opacity)
+                .putInt("header_inset", selected.inset).putInt("header_radius", selected.radius).putInt("header_spacing", selected.spacing)
+                .putInt("header_vertical_inset", selected.verticalInset).putInt("header_color_choice", Math.min(3,selected.colorChoice))
+                .putBoolean("header_outline", selected.outline).putBoolean(PREF,true).apply();
+    }
+    private static void writeSlot(SharedPreferences.Editor e, Design d) {
+        String prefix = "header_v3_" + d.style + "_";
+        for (int i=0;i<KEYS.length;i++) e.putInt(prefix+KEYS[i],d.values[i]);
+    }
+    /** Export only a design, never other app settings or personal information. */
+    public static String encode(Design d) {
+        JSONObject json = new JSONObject();
+        try {
+            json.put("format","spicetify-header-1"); json.put("style",d.style);
+            for (int i=0;i<KEYS.length;i++) json.put(KEYS[i],d.values[i]);
+            return json.toString();
+        } catch (JSONException ex) { throw new IllegalArgumentException("Invalid design",ex); }
+    }
+    public static Design decode(String raw) {
+        if (raw == null || raw.length()>4096) throw new IllegalArgumentException("Invalid preset length");
+        try {
+            JSONObject json = new JSONObject(raw);
+            if (!"spicetify-header-1".equals(json.getString("format"))) throw new IllegalArgumentException("Unsupported preset format");
+            int style=json.getInt("style");
+            if (style<CLEAR||style>SOLID) throw new IllegalArgumentException("Unsupported header style");
+            int[] v=new int[KEYS.length];
+            for (int i=0;i<KEYS.length;i++) v[i]=json.getInt(KEYS[i]);
+            return new Design(style,v);
+        } catch (JSONException ex) { throw new IllegalArgumentException("Invalid preset JSON",ex); }
+    }
+    public static Map<String,Design> loadPresets(Context c) {
+        Map<String,Design> result=new TreeMap<>();
+        try {
+            JSONObject json=new JSONObject(prefs(c).getString("header_v3_presets","{}"));
+            java.util.Iterator<String> names=json.keys();
+            while(names.hasNext()) {
+                String name=names.next();
+                try { if (!name.trim().isEmpty()&&name.length()<=60&&result.size()<50) result.put(name,decode(json.getString(name))); }
+                catch (JSONException|IllegalArgumentException ignored) { /* Skip malformed individual entries. */ }
+            }
+        } catch (JSONException ignored) { /* Unreadable preset store; the active design is separate. */ }
+        return result;
+    }
+    // Legacy entry points kept for binary/source compatibility; Native no longer selectable.
+    public static boolean enabled(Context context) { return true; }
+    public static void setEnabled(Context context, boolean enabled) { if (!enabled) save(context, defaults(CLEAR)); }
 
-    /** Same surface geometry in the editor and installed header. dp is pixels per design dp. */
-    public static void drawDesign(Canvas c, Paint paint, float left, float top, float right, float bottom,
-            float rowTop, float rowBottom, float dp, Design d, int surface, int accent) {
-        if (d.style == CLEAR || d.style == ORIGINAL || right <= left || bottom <= top) return;
-        float inset = Math.min(d.inset * dp, (right - left) / 4f);
-        int alpha = Math.round(d.opacity * 255 / 100f);
-        int color = designColor(d, surface, accent);
-        paint.setShader(null); paint.setStyle(Paint.Style.FILL);
-        if (d.style == SOLID) {
-            paint.setColor(color); paint.setAlpha(alpha);
-            c.drawRect(left, top, right, bottom, paint);
-        } else if (d.style == FLOATING) {
-            float vertical = Math.min(d.verticalInset * dp, Math.max(0, (rowBottom - rowTop - 36 * dp) / 2));
-            float t = Math.max(top, rowTop + vertical), b = Math.min(bottom, rowBottom - vertical);
-            if (b <= t) return;
-            RectF r = new RectF(left + inset, t, right - inset, b);
-            float radius = Math.min(d.radius * dp, r.height() / 2);
-            paint.setColor(color); paint.setAlpha(alpha);
-            c.drawRoundRect(r, radius, radius, paint);
-            if (d.outline) {
-                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp);
-                paint.setColor(accent); paint.setAlpha(Math.round(alpha * .75f));
-                // Keep the stroke entirely inside the capsule, even with a zero side inset.
-                RectF stroke = new RectF(r);
-                stroke.inset(dp / 2f, dp / 2f);
-                float strokeRadius = Math.max(0f, radius - dp / 2f);
-                if (stroke.width() > 0 && stroke.height() > 0)
-                    c.drawRoundRect(stroke, strokeRadius, strokeRadius, paint);
+    public static int effectiveSpacing(Design d) {
+        return d.style == FLOATING || d.style == SOLID && d.inset > 0 ? Math.max(d.spacing, d.inset + 2) : d.spacing;
+    }
+    public static int resolveColor(int choice, int custom, int theme, int accent) {
+        switch (choice) { case 1: return Color.BLACK; case 2: return Color.WHITE; case 3: return accent; case 4: return custom; default: return theme; }
+    }
+    public static int designColor(Design d, int surface, int accent) {
+        return resolveColor(d.colorChoice,d.customColor,d.style == EDITORIAL ? accent : surface,accent);
+    }
+    private static int tint(int color, int opacity) { return (color & 0xffffff) | (Math.round(opacity * 255 / 100f) << 24); }
+    private static void rounded(Canvas c, Paint paint, RectF r, float radius, float dp, Design d, int color, int surface, int accent) {
+        if (r.width() <= 0 || r.height() <= 0) return;
+        radius = Math.min(radius, Math.min(r.width(),r.height()) / 2f);
+        paint.setColor(tint(color,d.opacity)); c.drawRoundRect(r,radius,radius,paint);
+        if (d.outline && d.borderWidth > 0 && d.borderOpacity > 0) {
+            float width = d.borderWidth * dp / 2f;
+            RectF stroke = new RectF(r); stroke.inset(width/2,width/2);
+            if (stroke.width() > 0 && stroke.height() > 0) {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(width);
+                paint.setColor(tint(resolveColor(d.borderChoice,d.borderColor,surface,accent),d.borderOpacity));
+                float sr = Math.max(0,radius-width/2); c.drawRoundRect(stroke,sr,sr,paint);
                 paint.setStyle(Paint.Style.FILL);
             }
+        }
+    }
+    public static void drawDesign(Canvas c, Paint paint, float left, float top, float right, float bottom,
+            float rowTop, float rowBottom, float dp, Design d, int surface, int accent) {
+        if (d.style == CLEAR || right <= left || bottom <= top) return;
+        float inset = Math.min(d.inset * dp, (right-left)/4f);
+        int color = designColor(d,surface,accent);
+        paint.setShader(null); paint.setStyle(Paint.Style.FILL);
+        if (d.style == SOLID || d.style == FLOATING) {
+            float t = d.style == SOLID ? top : rowTop, b = d.style == SOLID ? bottom : rowBottom;
+            float vertical = Math.min(d.verticalInset*dp,Math.max(0,(b-t-36*dp)/2));
+            rounded(c,paint,new RectF(left+inset,Math.max(top,t+vertical),right-inset,Math.min(bottom,b-vertical)),d.radius*dp,dp,d,color,surface,accent);
         } else if (d.style == GRADIENT) {
-            int tint = (color & 0x00ffffff) | (alpha << 24);
+            float x0=left,y0=top,x1=left,y1=bottom;
+            switch (d.direction) { case 1: y0=bottom; y1=top; break; case 2: x1=right; y1=top; break;
+                case 3: x0=right; y1=top; break; case 4: x1=right; break; default: break; }
+            // Theme as the second stop tracks the start color for legacy fade-to-transparent behavior.
+            int end = resolveColor(d.endChoice,d.endColor,color,accent);
+            int startTint=tint(color,d.opacity), endTint=tint(end,d.endOpacity);
+            int middle=Color.argb((Color.alpha(startTint)+Color.alpha(endTint))/2,(Color.red(color)+Color.red(end))/2,
+                    (Color.green(color)+Color.green(end))/2,(Color.blue(color)+Color.blue(end))/2);
             paint.setColor(Color.WHITE);
-            paint.setShader(new LinearGradient(left, top, left, bottom, tint, color & 0x00ffffff, Shader.TileMode.CLAMP));
-            c.drawRect(left, top, right, bottom, paint); paint.setShader(null);
+            paint.setShader(new LinearGradient(x0,y0,x1,y1,new int[]{startTint,middle,endTint},new float[]{0,d.midpoint/100f,1},Shader.TileMode.CLAMP));
+            c.drawRect(left,top,right,bottom,paint); paint.setShader(null);
         } else if (d.style == EDITORIAL) {
-            paint.setColor(color); paint.setAlpha(alpha);
-            float y = Math.max(top, rowBottom - 2 * dp);
-            c.drawRoundRect(left + inset, y, right - inset, Math.min(bottom, y + dp), dp / 2, dp / 2, paint);
+            float width=d.lineWidth*dp/2f;
+            float b=Math.min(bottom,rowBottom)-d.verticalInset*dp;
+            float t=Math.max(top,b-width);
+            paint.setColor(tint(color,d.opacity));
+            if (b>t) c.drawRoundRect(left+inset,t,right-inset,b,width/2,width/2,paint);
         }
     }
 
@@ -251,6 +351,10 @@ public final class HomeHeaderSurface {
                     }
                     int extra = Math.round(effectiveSpacing(design) * row.getResources().getDisplayMetrics().density);
                     int l = baseLeft + extra, r = baseRight + extra;
+                    if (row instanceof ViewGroup && (design.style == FLOATING || design.style == SOLID && design.inset > 0)) {
+                        ViewGroup group = (ViewGroup) row;
+                        group.setClipChildren(true); group.setClipToPadding(true);
+                    }
                     if (row.getPaddingLeft() != l || row.getPaddingRight() != r)
                         row.setPadding(l, row.getPaddingTop(), r, row.getPaddingBottom());
                 }
