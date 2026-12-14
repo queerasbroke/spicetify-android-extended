@@ -330,6 +330,24 @@ public class ThemeSettingsTest {
         }
     }
 
+    @Test @Config(shadows = Patched.class) public void headerStudioHasPresetsAndFixedActions() throws Exception {
+        ThemeBackground.savePersonalImage(RuntimeEnvironment.getApplication(), ThemeBackgroundTest.png(8, 4));
+        try (var controller = appearance()) {
+            View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            row(root, "Home Header Studio").performClick();
+            Dialog studio = ShadowDialog.getLatestDialog();
+            try {
+                View editor = studio.getWindow().getDecorView();
+                assertEquals(1, all(editor, ScrollView.class).size());
+                assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
+                assertTrue(hasTextContaining(editor, "Floating capsule"));
+                assertTrue(hasTextContaining(editor, "Editorial line"));
+                assertTrue(hasTextContaining(editor, "Soft gradient"));
+                assertTrue(hasTextContaining(editor, "Original"));
+            } finally { studio.dismiss(); }
+        }
+    }
+
     @Test public void aThemeThatCannotApplyIsNotSaved() {
         // Without the patch's role table, no theme can take effect.
         try (var controller = appearance()) {
