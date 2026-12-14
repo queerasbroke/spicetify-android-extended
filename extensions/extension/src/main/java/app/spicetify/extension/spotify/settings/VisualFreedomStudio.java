@@ -62,6 +62,7 @@ final class VisualFreedomStudio {
             original = ThemeBackground.adjustments(activity);
             draft = original;
             preview = new Preview(activity);
+            preview.headerDetail = headerOnly;
             controls = SpotifyStyle.column(activity);
         }
 
@@ -71,7 +72,7 @@ final class VisualFreedomStudio {
             LinearLayout body = SpotifyStyle.column(activity);
             body.setPadding(SpotifyStyle.dp(activity, 12), 0, SpotifyStyle.dp(activity, 12), 0);
             // One bounded scroll region; the preview and footer are siblings, not nested scrolls.
-            body.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1f));
+            body.addView(preview, new LinearLayout.LayoutParams(-1, 0, headerOnly ? 0.85f : 1f));
             LinearLayout actions = new LinearLayout(activity);
             actions.setOrientation(LinearLayout.HORIZONTAL);
             compare = compactButton("Before / after", false);
@@ -82,6 +83,15 @@ final class VisualFreedomStudio {
             Button expand = compactButton("Enlarge", false);
             actions.addView(expand, new LinearLayout.LayoutParams(0, -2, 1));
             body.addView(actions);
+            if (headerOnly) {
+                Button detail = compactButton("Show full Home", false);
+                detail.setOnClickListener(v -> {
+                    preview.headerDetail = !preview.headerDetail;
+                    detail.setText(preview.headerDetail ? "Show full Home" : "Show header detail");
+                    preview.invalidate();
+                });
+                body.addView(detail);
+            }
             ScrollView scroll = new ScrollView(activity);
             scroll.setFillViewport(false);
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
@@ -159,7 +169,8 @@ final class VisualFreedomStudio {
                     (button, checked) -> { draft = new ThemeBackground.Adjustments(checked, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, draft.singleLayer); edited(); });
             slider("Blur strength (0 = auto)", 0, 24, draft.strength, "", 0);
             slider("Background dim", 0, 100, draft.dim, "%", 1);
-            slider("Card opacity", 0, 100, draft.opacity, "%", 2);
+            slider("Theme surface opacity (legacy)", 0, 100, draft.opacity, "%", 2);
+            controls.addView(SpotifyStyle.body(activity, "Affects shared theme surfaces, including the miniplayer on tested builds. Home shortcut tiles are not controlled by this slider."));
             slider("Zoom", 100, 200, draft.zoom, "%", 3);
             slider("Horizontal position", 0, 100, draft.x, "%", 4);
             slider("Vertical position", 0, 100, draft.y, "%", 5);
@@ -189,11 +200,13 @@ final class VisualFreedomStudio {
                     if (draftHeader.style != HomeHeaderSurface.GRADIENT) headerSlider("Surface side inset", 20, draftHeader.inset, " dp", 1);
                     if (draftHeader.style == HomeHeaderSurface.FLOATING) {
                         headerSlider("Corner radius", 32, draftHeader.radius, " dp", 2);
+                        headerSlider("Capsule vertical inset", 6, draftHeader.verticalInset, " dp", 4);
                         SpotifyStyle.toggleRow(controls, "Capsule outline", "Use the theme accent for a subtle outline.", draftHeader.outline,
-                                (button, checked) -> { draftHeader = new HomeHeaderSurface.Design(draftHeader.style, draftHeader.opacity, draftHeader.inset, draftHeader.radius, draftHeader.spacing, checked); edited(); });
+                                (button, checked) -> { draftHeader = new HomeHeaderSurface.Design(draftHeader.style, draftHeader.opacity, draftHeader.inset, draftHeader.radius, draftHeader.spacing, checked, draftHeader.verticalInset); edited(); });
                     }
                 }
                 headerSlider("Filter row side padding", 12, draftHeader.spacing, " dp", 3);
+                if (draftHeader.style == HomeHeaderSurface.FLOATING) controls.addView(SpotifyStyle.body(activity, "Capsule margins also reserve room for the filter row; filters remain horizontally scrollable."));
             }
             controls.addView(SpotifyStyle.body(activity, "Sample of the Home header. Native chip shapes and actions are unchanged. Apply and restart to see the real layout."));
         }
@@ -208,7 +221,7 @@ final class VisualFreedomStudio {
                     label.setText(title + ": " + v + suffix); if (!fromUser) return;
                     HomeHeaderSurface.Design d = draftHeader;
                     draftHeader = new HomeHeaderSurface.Design(d.style, field == 0 ? v : d.opacity, field == 1 ? v : d.inset,
-                            field == 2 ? v : d.radius, field == 3 ? v : d.spacing, d.outline); edited();
+                            field == 2 ? v : d.radius, field == 3 ? v : d.spacing, d.outline, field == 4 ? v : d.verticalInset); edited();
                 }
                 @Override public void onStartTrackingTouch(SeekBar seek) { }
                 @Override public void onStopTrackingTouch(SeekBar seek) { }
@@ -287,6 +300,7 @@ final class VisualFreedomStudio {
         ThemeBackground.Adjustments value;
         HomeHeaderSurface.Design header;
         String message = "Loading image…";
+        boolean headerDetail;
         Preview(Context context) { super(context); setContentDescription("Background preview with sample Spotify Home layout"); }
         void setImage(Bitmap bitmap, ThemeBackground.Adjustments options) {
             value = options;
@@ -296,52 +310,76 @@ final class VisualFreedomStudio {
         }
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
-            // Use the device aspect ratio for the crop, not the panel's rectangular shape.
+            // Reference geometry from the measured 1080 x 2340 Home at density 2.8125.
+            // Draw both preview modes from the same full-page coordinate space; detail crops it,
+            // rather than re-cropping or stretching the wallpaper to a short rectangular panel.
             android.util.DisplayMetrics m = getResources().getDisplayMetrics();
-            float ratio = (float) Math.max(1, m.widthPixels) / Math.max(1, m.heightPixels);
-            int h = Math.min(getHeight(), Math.max(1, Math.round(getWidth() / ratio)));
-            int w = Math.min(getWidth(), Math.max(1, Math.round(h * ratio)));
-            if (w <= 0 || h <= 0) return;
+            float logicalWidth = Math.max(1f, m.widthPixels / m.density);
+            float logicalHeight = Math.max(logicalWidth, m.heightPixels / m.density);
+            float viewport = headerDetail ? Math.min(logicalHeight, 250f) : logicalHeight;
+            float scale = Math.min(getWidth() / logicalWidth, getHeight() / viewport);
+            if (scale <= 0) return;
+            float w = logicalWidth * scale, h = viewport * scale;
             c.drawColor(SpotifyStyle.background());
-            c.save(); c.translate((getWidth() - w) / 2f, (getHeight() - h) / 2f); c.clipRect(0, 0, w, h);
-            if (image != null) { image.setBounds(0, 0, w, h); image.draw(c); }
-            c.scale(w / 180f, h / 360f);
+            c.save(); c.translate((getWidth() - w) / 2f, (getHeight() - h) / 2f);
+            c.clipRect(0, 0, w, h); c.scale(scale, scale);
+            if (image != null) { image.setBounds(0, 0, Math.round(logicalWidth), Math.round(logicalHeight)); image.draw(c); }
             if (value != null && image != null) {
                 int accent = SpotifyStyle.accent(), surface = SpotifyStyle.surface();
                 HomeHeaderSurface.Design hd = header == null ? HomeHeaderSurface.load(getContext()) : header;
-                float dp = 180f / Math.max(1f, m.widthPixels / m.density);
-                if (hd.style == HomeHeaderSurface.ORIGINAL) rect(c, 2, 2, 178, 48, surface, 60, 0);
-                else HomeHeaderSurface.drawDesign(c, paint, 0, 0, 180, 46, 16, 46, dp, hd, surface, accent);
-                text(c, "03:19", 7, 12, 7, Color.WHITE, false);
-                float pad = hd.style == HomeHeaderSurface.ORIGINAL ? 0 : hd.spacing * dp;
-                c.save(); c.clipRect(pad, 16, 180-pad, 48); c.translate(pad, 0);
-                rect(c, 7, 23, 22, 38, accent, 100, 8);
-                String[] chips = {"All", "Random", "Music"};
-                for (int i=0;i<chips.length;i++) {
-                    rect(c, 27+i*49, 22, 72+i*49, 39, i==0?accent:surface, 100, 9);
-                    text(c, chips[i], 32+i*49, 33, 8, i==0?SpotifyStyle.onColor(accent):Color.WHITE, false);
+                final float status = 36f, row = 48f, headerBottom = status + row;
+                if (hd.style == HomeHeaderSurface.ORIGINAL) rect(c, 0, 0, logicalWidth, headerBottom, surface, 85, 0);
+                else HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
+                text(c, "10:18", 16, 24, 14, Color.WHITE, true);
+                text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
+                float pad = HomeHeaderSurface.effectiveSpacing(hd);
+                c.save(); c.clipRect(pad, status, logicalWidth - pad, headerBottom); c.translate(pad, 0);
+                rect(c, 16, status + 8, 48, status + 40, accent, 100, 16);
+                String[] chips = {"Tudo", "Random", "Música", "Podcasts"};
+                float x = 64;
+                for (int i = 0; i < chips.length; i++) {
+                    paint.setTypeface(Typeface.DEFAULT); paint.setTextSize(14);
+                    float width = Math.max(60, paint.measureText(chips[i]) + 32);
+                    rect(c, x, status + 8, x + width, status + 40, i == 0 ? accent : 0xff303030, 100, 16);
+                    text(c, chips[i], x + (width - paint.measureText(chips[i])) / 2, status + 29, 14,
+                            i == 0 ? SpotifyStyle.onColor(accent) : Color.WHITE, false);
+                    x += width + 8;
                 }
                 c.restore();
-                String[] names = {"DJ", "Kylie Mix", "80s Pop", "French House", "Glitch Pop", "Indie"};
-                int[] colors = {0xff376dba,0xffa14668,0xff358963,0xffa17a52,0xff8464b1,0xff8c708c};
-                for (int i=0;i<names.length;i++) {
-                    int x=6+(i%2)*86, y=52+(i/2)*31;
-                    rect(c,x,y,x+82,y+27,surface,value.opacity,3);
-                    rect(c,x,y,x+26,y+27,colors[i],100,2);
-                    text(c,names[i],x+29,y+16,7,Color.WHITE,true);
+                String[] names = {"DJ", "Kylie Mix", "80s Pop", "French House", "Glitch Pop", "Indie", "Bloghouse", "Dance Mix"};
+                int[] colors = {0xff376dba,0xffa14668,0xff358963,0xffa17a52,0xff8464b1,0xff8c708c,0xff6454a3,0xff996477};
+                float tileW = (logicalWidth - 40) / 2;
+                for (int i = 0; i < names.length; i++) {
+                    float tx = 16 + (i % 2) * (tileW + 8), y = headerBottom + 9 + (i / 2) * 56;
+                    // Reference-only tile background: native Compose tiles are not affected by the legacy opacity slider.
+                    rect(c, tx, y, tx + tileW, y + 48, Color.WHITE, 12, 4);
+                    rect(c, tx, y, tx + 48, y + 48, colors[i], 100, 4);
+                    c.save(); c.clipRect(tx + 50, y, tx + tileW - 3, y + 48);
+                    text(c, names[i], tx + 55, y + 29, 13, Color.WHITE, true); c.restore();
                 }
-                text(c,"Your top mixes",7,163,12,Color.WHITE,true);
-                for (int i=0;i<3;i++) rect(c,7+57*i,174,56+57*i,225,colors[i],100,3);
-                text(c,"Made for you",7,248,12,Color.WHITE,true);
-                for (int i=0;i<3;i++) rect(c,7+57*i,260,56+57*i,300,colors[i+3],100,3);
-                rect(c,5,308,175,332,surface,90,4);
-                text(c,"Now playing",12,323,8,Color.WHITE,true);
-                rect(c,0,337,180,360,Color.BLACK,55,0);
-                text(c,"Home       Search       Library",9,352,9,Color.WHITE,false);
+                float section = headerBottom + 270, cover = (logicalWidth - 48) / 2;
+                text(c, "Seus mixes mais ouvidos", 16, section, 20, Color.WHITE, true);
+                for (int i = 0; i < 3; i++) rect(c,16+(cover+16)*i,section+12,16+(cover+16)*i+cover,section+12+cover,colors[i],100,4);
+                float second = section + cover + 64;
+                text(c,"Feito para você",16,second,20,Color.WHITE,true);
+                for (int i=0;i<3;i++) rect(c,16+(cover+16)*i,second+12,16+(cover+16)*i+cover,second+12+cover,colors[i+3],100,4);
+                float player = logicalHeight - 136;
+                rect(c,8,player,logicalWidth-8,player+56,surface,value.opacity,5);
+                rect(c,16,player+8,56,player+48,colors[4],100,4);
+                text(c,"Now playing",64,player+25,14,Color.WHITE,true);
+                text(c,"Artist",64,player+43,12,Color.WHITE,false);
+                rect(c,0,logicalHeight-72,logicalWidth,logicalHeight,Color.BLACK,55,0);
+                String[] nav = {"Início", "Buscar", "Biblioteca", "Criar"};
+                for (int i=0;i<nav.length;i++) {
+                    paint.setTypeface(Typeface.DEFAULT); paint.setTextSize(12);
+                    float center=(i+.5f)*logicalWidth/4;
+                    text(c,nav[i],center-paint.measureText(nav[i])/2,logicalHeight-36,12,Color.WHITE,false);
+                }
             }
             if (message != null) {
-                rect(c,0,280,180,305,Color.BLACK,85,0);
-                text(c,message,5,295,8,Color.WHITE,false);
+                float y = Math.max(0, viewport-38);
+                rect(c,0,y,logicalWidth,viewport,Color.BLACK,85,0);
+                text(c,message,8,y+23,12,Color.WHITE,false);
             }
             c.restore();
         }

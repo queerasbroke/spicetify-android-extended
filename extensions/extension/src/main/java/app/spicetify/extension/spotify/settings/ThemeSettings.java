@@ -132,7 +132,7 @@ final class ThemeSettings {
             SpotifyStyle.actionRow(content, "Home layout diagnostic", "Copy technical layout metadata after returning to Home.",
                     view -> HomeLayoutDiagnostic.arm(activity.hostActivity()));
             ThemeBackground.Adjustments current = ThemeBackground.adjustments(activity);
-            content.addView(intro(activity, "Background dim: " + current.dim + "% · Card opacity: " + current.opacity
+            content.addView(intro(activity, "Background dim: " + current.dim + "% · Theme surface opacity: " + current.opacity
                     + "% · Blur background image: " + (current.blur ? (current.strength == 0 ? "Auto" : current.strength) : "Off")));
         }
     }
