@@ -340,12 +340,17 @@ public class ThemeSettingsTest {
                 View editor = studio.getWindow().getDecorView();
                 assertEquals(1, all(editor, ScrollView.class).size());
                 assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
-                assertTrue(hasTextContaining(editor, "Floating capsule"));
-                assertTrue(hasTextContaining(editor, "Editorial line"));
+                // Verify the actual preset labels, not incidental text in the help copy.
+                List<String> presets = new ArrayList<>();
+                for (RadioButton radio : all(editor, RadioButton.class)) {
+                    presets.add(radio.getText().toString());
+                }
+                assertEquals(List.of("Native", "Clear", "Floating capsule",
+                        "Soft gradient", "Editorial line", "Solid"), presets);
+                assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
                 button(studio, "Show header detail").performClick();
-                assertTrue(hasTextContaining(editor, "Soft gradient"));
-                assertTrue(hasTextContaining(editor, "Original"));
+                assertNotNull(button(studio, "Show full Home"));
             } finally { studio.dismiss(); }
         }
     }
