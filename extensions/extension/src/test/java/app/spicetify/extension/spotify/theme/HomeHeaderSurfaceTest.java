@@ -57,6 +57,18 @@ public class HomeHeaderSurfaceTest {
             assertEquals(0, d.inset); assertEquals(32, d.radius); assertEquals(12, d.spacing); assertFalse(d.outline);
         } finally { prefs.edit().clear().commit(); }
     }
+    @Test public void floatingGeometryReservesSideSpaceAndClampsVerticalInset() {
+        HomeHeaderSurface.Design d = new HomeHeaderSurface.Design(HomeHeaderSurface.FLOATING, 50, 18, 24, 4, true, 99);
+        assertEquals(18, HomeHeaderSurface.effectiveSpacing(d));
+        assertEquals(6, d.verticalInset);
+        assertEquals(4, HomeHeaderSurface.effectiveSpacing(new HomeHeaderSurface.Design(HomeHeaderSurface.CLEAR, 50, 18, 24, 4, true)));
+        assertEquals(0, HomeHeaderSurface.effectiveSpacing(HomeHeaderSurface.defaults(HomeHeaderSurface.ORIGINAL)));
+        Context c = RuntimeEnvironment.getApplication();
+        try {
+            HomeHeaderSurface.save(c, d);
+            assertEquals(6, HomeHeaderSurface.load(c).verticalInset);
+        } finally { c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE).edit().clear().commit(); }
+    }
     @Test public void preferenceDefaultsToTransparentAndCanBeDisabled() {
         Context c = RuntimeEnvironment.getApplication();
         c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE).edit().clear().commit();
