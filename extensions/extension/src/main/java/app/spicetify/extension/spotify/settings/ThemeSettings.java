@@ -126,6 +126,8 @@ final class ThemeSettings {
         if (ThemeBackground.hasImage(activity)) {
             SpotifyStyle.actionRow(content, "Live Studio", "Preview your image and adjust blur, dimming, opacity and framing before applying.",
                     view -> VisualFreedomStudio.open(activity));
+            SpotifyStyle.actionRow(content, "Home layout diagnostic", "Copy technical layout metadata after returning to Home.",
+                    view -> HomeLayoutDiagnostic.arm(activity.hostActivity()));
             ThemeBackground.Adjustments current = ThemeBackground.adjustments(activity);
             content.addView(intro(activity, "Background dim: " + current.dim + "% · Card opacity: " + current.opacity
                     + "% · Blur background image: " + (current.blur ? (current.strength == 0 ? "Auto" : current.strength) : "Off")));

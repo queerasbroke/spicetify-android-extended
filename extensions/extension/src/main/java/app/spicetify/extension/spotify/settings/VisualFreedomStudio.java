@@ -1,5 +1,6 @@
 package app.spicetify.extension.spotify.settings;
 
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -11,6 +12,8 @@ import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.Gravity;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -43,6 +46,7 @@ final class VisualFreedomStudio {
         boolean closed, before;
         int generation;
         Runnable pending;
+        Button compare;
 
         Editor(SpicetifySettingsScreen activity) {
             this.activity = activity;
@@ -53,42 +57,57 @@ final class VisualFreedomStudio {
         }
 
         void show() {
+            Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
+            dialog.setOwnerActivity(activity.hostActivity());
             LinearLayout body = SpotifyStyle.column(activity);
-            body.addView(preview, new LinearLayout.LayoutParams(-1, SpotifyStyle.dp(activity, 250)));
+            body.setPadding(SpotifyStyle.dp(activity, 12), 0, SpotifyStyle.dp(activity, 12), 0);
+            // One bounded scroll region; the preview and footer are siblings, not nested scrolls.
+            body.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1f));
             LinearLayout actions = new LinearLayout(activity);
             actions.setOrientation(LinearLayout.HORIZONTAL);
-            Button compare = new Button(activity);
-            compare.setText("Before / after");
-            SpotifyStyle.style(compare, false);
-            compare.setOnClickListener(v -> { before = !before; compare.setText(before ? "Show edits" : "Before / after"); render(); });
+            compare = compactButton("Before / after", false);
+            compare.setOnClickListener(v -> { before = !before; updateCompare(); render(); });
             actions.addView(compare, new LinearLayout.LayoutParams(0, -2, 1));
-            Button reset = new Button(activity);
-            reset.setText("Reset");
-            SpotifyStyle.style(reset, false);
-            reset.setOnClickListener(v -> {
-                draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true);
-                before = false; compare.setText("Before / after"); buildControls(); render();
-            });
+            Button reset = compactButton("Reset", false);
             actions.addView(reset, new LinearLayout.LayoutParams(0, -2, 1));
+            Button expand = compactButton("Enlarge", false);
+            actions.addView(expand, new LinearLayout.LayoutParams(0, -2, 1));
             body.addView(actions);
             ScrollView scroll = new ScrollView(activity);
-            scroll.addView(controls);
-            // The sample stays above the scrolling controls. Apply/Cancel stay outside both.
-            int height = activity.getResources().getDisplayMetrics().heightPixels;
-            int scrollHeight = Math.min(SpotifyStyle.dp(activity, 220), Math.max(SpotifyStyle.dp(activity, 100), height / 4));
-            body.addView(scroll, new LinearLayout.LayoutParams(-1, scrollHeight));
+            scroll.setFillViewport(false);
+            scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
+            body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1.2f));
+            expand.setOnClickListener(v -> {
+                boolean enlarged = scroll.getVisibility() == View.VISIBLE;
+                scroll.setVisibility(enlarged ? View.GONE : View.VISIBLE);
+                expand.setText(enlarged ? "Controls" : "Enlarge");
+            });
+            reset.setOnClickListener(v -> {
+                draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true);
+                before = false; updateCompare(); buildControls(); scroll.scrollTo(0, 0); render();
+            });
             buildControls();
-            SpotifySheet sheet = new SpotifySheet(activity, "Live Studio", null)
-                    .scrolling(body)
-                    .primary("Apply", () -> {
-                        if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return false; }
-                        ThemeBackground.saveAdjustments(activity, draft);
-                        PatchSettings.markRestartRequired();
-                        activity.refresh();
-                        return true;
-                    }).secondary("Cancel");
-            sheet.setOnDismissListener(dialog -> close());
-            sheet.show();
+            LinearLayout footer = new LinearLayout(activity);
+            footer.setOrientation(LinearLayout.HORIZONTAL);
+            footer.setGravity(Gravity.CENTER_VERTICAL);
+            footer.setBackgroundColor(SpotifyStyle.elevated());
+            Button cancel = compactButton("Cancel", false);
+            cancel.setOnClickListener(v -> dialog.cancel());
+            footer.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1));
+            Button apply = compactButton("Apply", true);
+            apply.setOnClickListener(v -> {
+                if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return; }
+                ThemeBackground.saveAdjustments(activity, draft);
+                PatchSettings.markRestartRequired();
+                activity.refresh();
+                dialog.dismiss();
+            });
+            footer.addView(apply, new LinearLayout.LayoutParams(0, -2, 1));
+            dialog.setContentView(SpotifyStyle.screen(dialog, "Live Studio", body, footer, false));
+            dialog.setOnDismissListener(ignored -> close());
+            dialog.show();
+            if (dialog.getWindow() != null) dialog.getWindow().setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
             worker.execute(() -> {
                 Bitmap result = null;
                 try { result = ThemeBackground.previewSource(activity.getApplicationContext()); }
@@ -103,10 +122,29 @@ final class VisualFreedomStudio {
             });
         }
 
+        Button compactButton(String label, boolean primary) {
+            Button button = new Button(activity);
+            button.setText(label);
+            SpotifyStyle.style(button, primary);
+            int pad = SpotifyStyle.dp(activity, 6);
+            button.setPadding(pad, 0, pad, 0);
+            return button;
+        }
+
+        void updateCompare() {
+            if (compare != null) compare.setText(before ? "Show edits" : "Before / after");
+        }
+
+        void edited() {
+            before = false;
+            updateCompare();
+            render();
+        }
+
         void buildControls() {
             controls.removeAllViews();
             SpotifyStyle.toggleRow(controls, "Blur background image", "Use the same blur as the actual background.", draft.blur,
-                    (button, checked) -> { draft = new ThemeBackground.Adjustments(checked, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, draft.singleLayer); render(); });
+                    (button, checked) -> { draft = new ThemeBackground.Adjustments(checked, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, draft.singleLayer); edited(); });
             slider("Blur strength (0 = auto)", 0, 24, draft.strength, "", 0);
             slider("Background dim", 0, 100, draft.dim, "%", 1);
             slider("Card opacity", 0, 100, draft.opacity, "%", 2);
@@ -114,7 +152,7 @@ final class VisualFreedomStudio {
             slider("Horizontal position", 0, 100, draft.x, "%", 4);
             slider("Vertical position", 0, 100, draft.y, "%", 5);
             SpotifyStyle.toggleRow(controls, "Continuous background", "Avoid drawing a second cropped image. Turn off if a page hides the background.", draft.singleLayer,
-                    (button, checked) -> { draft = new ThemeBackground.Adjustments(draft.blur, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, checked); render(); });
+                    (button, checked) -> { draft = new ThemeBackground.Adjustments(draft.blur, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, checked); edited(); });
             controls.addView(SpotifyStyle.body(activity, "Sample layout, not the live Spotify page. Apply saves your edits; restart once to see the actual result."));
         }
 
@@ -136,7 +174,7 @@ final class VisualFreedomStudio {
                     draft = new ThemeBackground.Adjustments(draft.blur, field == 0 ? v : draft.strength,
                             field == 1 ? v : draft.dim, field == 2 ? v : draft.opacity, field == 3 ? v : draft.zoom,
                             field == 4 ? v : draft.x, field == 5 ? v : draft.y, draft.singleLayer);
-                    render();
+                    edited();
                 }
                 @Override public void onStartTrackingTouch(SeekBar bar) {}
                 @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -200,10 +238,11 @@ final class VisualFreedomStudio {
             // Use the device aspect ratio for the crop, not the panel's rectangular shape.
             android.util.DisplayMetrics m = getResources().getDisplayMetrics();
             float ratio = (float) Math.max(1, m.widthPixels) / Math.max(1, m.heightPixels);
-            int h = getHeight(), w = Math.min(getWidth(), Math.max(1, Math.round(h * ratio)));
+            int h = Math.min(getHeight(), Math.max(1, Math.round(getWidth() / ratio)));
+            int w = Math.min(getWidth(), Math.max(1, Math.round(h * ratio)));
             if (w <= 0 || h <= 0) return;
             c.drawColor(SpotifyStyle.background());
-            c.save(); c.translate((getWidth() - w) / 2f, 0); c.clipRect(0, 0, w, h);
+            c.save(); c.translate((getWidth() - w) / 2f, (getHeight() - h) / 2f); c.clipRect(0, 0, w, h);
             if (image != null) { image.setBounds(0, 0, w, h); image.draw(c); }
             c.scale(w / 180f, h / 360f);
             if (value != null && image != null) {
