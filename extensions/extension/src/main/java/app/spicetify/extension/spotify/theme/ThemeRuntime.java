@@ -50,7 +50,7 @@ public final class ThemeRuntime {
             // registered on every start. Material You gets the current wallpaper colors this way too.
             Map<String, Integer> colors = roleColors(application, ThemeState.load(application));
             boolean image = ThemeBackground.hasImage(application);
-            Map<String, Integer> values = values(colors, image);
+            Map<String, Integer> values = values(application, colors, image);
             // Compose reads the values from memory, so at startup it follows the saved theme even if
             // the resources can't take it.
             follow(colors, values, image);
@@ -78,7 +78,8 @@ public final class ThemeRuntime {
             // The role map is empty only when the theme patch didn't inject its table.
             if (!supported() || ThemeRoleMap.load().isEmpty()) return false;
             Map<String, Integer> colors = roleColors(context, selection);
-            Map<String, Integer> values = values(colors, image != null);
+            boolean drawsImage = image != null || ThemeBackground.hasPersonalImage(context);
+            Map<String, Integer> values = values(context, colors, drawsImage);
             // The image is written first, so once the resources take the theme only a rename is left.
             File staged = image == null ? null : ThemeBackground.stage(context, image);
             try {
@@ -88,7 +89,7 @@ public final class ThemeRuntime {
             } finally {
                 if (staged != null) staged.delete();
             }
-            follow(colors, values, image != null);
+            follow(colors, values, drawsImage);
             ThemeState.save(context, selection);
             return true;
         } catch (Exception e) {
@@ -113,8 +114,18 @@ public final class ThemeRuntime {
     }
 
     /** One value for each color resource the role colors map, with the page background see-through behind an image. */
-    private static Map<String, Integer> values(Map<String, Integer> colors, boolean image) {
-        return ThemeRoleMap.overlayValues(ThemeRoleMap.load(), image ? ThemeResolver.seeThrough(colors) : colors);
+    private static Map<String, Integer> values(Context context, Map<String, Integer> colors, boolean image) {
+        if (!image) return ThemeRoleMap.overlayValues(ThemeRoleMap.load(), colors);
+        // Even the stock theme needs mapped page colors for a personal image to be visible.
+        Map<String, Integer> imageColors = new java.util.LinkedHashMap<>(colors);
+        if (ThemeBackground.hasPersonalImage(context)) {
+            imageColors.putIfAbsent("main", 0xFF121212);
+            imageColors.putIfAbsent("card", 0xFF282828);
+        }
+        Map<String, Integer> clear = ThemeResolver.seeThrough(imageColors);
+        clear.computeIfPresent("card", (role, card) -> (card & 0x00FFFFFF)
+                | (Math.round(255 * ThemeBackground.surfacePercent(context) / 100f) << 24));
+        return ThemeRoleMap.overlayValues(ThemeRoleMap.load(), clear);
     }
 
     /** Hands a theme to Compose, and its opaque colors to the screens Spicetify draws itself. */

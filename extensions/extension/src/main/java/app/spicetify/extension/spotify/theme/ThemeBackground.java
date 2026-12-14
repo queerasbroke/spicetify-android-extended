@@ -29,14 +29,17 @@ public final class ThemeBackground {
     private static final String FILE = "spicetify_background";
     private static final String PREFERENCES = "spicetify_theme";
     private static final String BLUR = "background_blur";
-    /** Half black over the image, so text on it stays readable, as Galaxy darkens its backgrounds. */
-    private static final int SCRIM = 0x80000000;
+    /** Separate override, not owned by a Marketplace theme. */
+    private static final String PERSONAL = "spicetify_personal_background";
+    private static final String DIM = "personal_background_dim";
+    private static final String STRENGTH = "personal_background_blur_strength";
+    private static final String SURFACE = "personal_background_surface_opacity";
     /** The blur works on a copy no larger than this on either side, which drawing scales up; blurred, it loses nothing. */
     private static final int BLUR_SIZE = 540;
     /** The most memory one decode may take: a 4096x2048 image. Larger ones decode at a fraction of their size. */
     private static final long MAX_DECODED_BYTES = 32L * 1024 * 1024;
     /** The image Spotify's screen draws, decoded once per process. Tests reset it. */
-    static Bitmap cached;
+    static volatile Bitmap cached;
 
     private ThemeBackground() {}
 
@@ -45,8 +48,8 @@ public final class ThemeBackground {
      * activity isn't the one with {@code main_content}.
      */
     @SuppressLint("DiscouragedApi") // Spotify's view ID isn't known when the extension is compiled.
-    static void applyTo(Activity activity) {
-        File file = new File(activity.getFilesDir(), FILE);
+    static synchronized void applyTo(Activity activity) {
+        File file = activeFile(activity);
         if (!file.exists()) return;
         int mainContentId = activity.getResources().getIdentifier("main_content", "id", activity.getPackageName());
         View mainContent = mainContentId == 0 ? null : activity.findViewById(mainContentId);
@@ -55,17 +58,77 @@ public final class ThemeBackground {
             cached = decode(file, activity);
             if (cached == null) return;
         }
-        activity.getWindow().setBackgroundDrawable(new CenterCrop(cached));
+        activity.getWindow().setBackgroundDrawable(new CenterCrop(cached, dimPercent(activity)));
         // SpotifyMainActivity.onCreate paints android:id/content opaque black, above the window.
         View content = activity.findViewById(android.R.id.content);
         if (content != null) content.setBackground(null);
-        mainContent.setBackground(new CenterCrop(cached));
+        mainContent.setBackground(new CenterCrop(cached, dimPercent(activity)));
     }
 
     /** Whether an image is saved to draw behind Spotify. */
     public static boolean hasImage(Context context) {
-        return new File(context.getFilesDir(), FILE).exists();
+        return activeFile(context).isFile();
     }
+
+    private static File activeFile(Context context) {
+        File personal = new File(context.getFilesDir(), PERSONAL);
+        return personal.isFile() ? personal : new File(context.getFilesDir(), FILE);
+    }
+
+    public static boolean hasPersonalImage(Context context) {
+        return new File(context.getFilesDir(), PERSONAL).isFile();
+    }
+
+    /** An independent override, deliberately not removed when switching color themes. */
+    public static synchronized void savePersonalImage(Context context, byte[] image) throws IOException {
+        bounds(image);
+        File staged = File.createTempFile("personal-background-", ".tmp", context.getFilesDir());
+        try {
+            try (FileOutputStream output = new FileOutputStream(staged)) {
+                output.write(image);
+            }
+            if (!staged.renameTo(new File(context.getFilesDir(), PERSONAL))) {
+                throw new IOException("Could not save personal background");
+            }
+            cached = null;
+        } finally {
+            staged.delete();
+        }
+    }
+
+    public static synchronized boolean clearPersonalImage(Context context) {
+        File file = new File(context.getFilesDir(), PERSONAL);
+        if (file.exists() && !file.delete()) return false;
+        cached = null;
+        return true;
+    }
+
+    public static int dimPercent(Context context) {
+        return percent(preferences(context).getInt(DIM, 50));
+    }
+
+    public static void setDimPercent(Context context, int value) {
+        preferences(context).edit().putInt(DIM, percent(value)).apply();
+    }
+
+    public static int surfacePercent(Context context) {
+        return percent(preferences(context).getInt(SURFACE, 25));
+    }
+
+    public static void setSurfacePercent(Context context, int value) {
+        preferences(context).edit().putInt(SURFACE, percent(value)).apply();
+    }
+
+    public static int blurStrength(Context context) {
+        return Math.max(0, Math.min(24, preferences(context).getInt(STRENGTH, 0)));
+    }
+
+    public static void setBlurStrength(Context context, int value) {
+        preferences(context).edit().putInt(STRENGTH, Math.max(0, Math.min(24, value))).apply();
+        cached = null;
+    }
+
+    private static int percent(int value) { return Math.max(0, Math.min(100, value)); }
 
     public static boolean blurEnabled(Context context) {
         return preferences(context).getBoolean(BLUR, false);
@@ -158,7 +221,8 @@ public final class ThemeBackground {
         Bitmap small = scale == 1f ? image : Bitmap.createScaledBitmap(image,
                 Math.max(1, Math.round(image.getWidth() * scale)), Math.max(1, Math.round(image.getHeight() * scale)), true);
         if (small != image) image.recycle();
-        Bitmap blurred = blur(small, Math.max(2, small.getHeight() / 80));
+        int strength = blurStrength(activity);
+        Bitmap blurred = blur(small, strength == 0 ? Math.max(2, small.getHeight() / 80) : strength);
         small.recycle();
         return blurred;
     }
@@ -226,8 +290,11 @@ public final class ThemeBackground {
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Matrix matrix = new Matrix();
 
-        CenterCrop(Bitmap bitmap) {
+        private final int scrim;
+
+        CenterCrop(Bitmap bitmap, int dimPercent) {
             this.bitmap = bitmap;
+            this.scrim = Math.round(255 * dimPercent / 100f) << 24;
         }
 
         @Override
@@ -243,7 +310,7 @@ public final class ThemeBackground {
             canvas.save();
             canvas.clipRect(getBounds());
             canvas.drawBitmap(bitmap, matrix, paint);
-            canvas.drawColor(SCRIM);
+            canvas.drawColor(scrim);
             canvas.restore();
         }
 
