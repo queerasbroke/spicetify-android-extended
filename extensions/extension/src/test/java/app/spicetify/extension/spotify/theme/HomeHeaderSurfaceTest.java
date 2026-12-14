@@ -69,6 +69,40 @@ public class HomeHeaderSurfaceTest {
             assertEquals(6, HomeHeaderSurface.load(c).verticalInset);
         } finally { c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE).edit().clear().commit(); }
     }
+    @Test public void solidAndColorChoicesKeepOldStyleIdsAndRoundTrip() {
+        Context c = RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs = c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        try {
+            assertEquals(0, HomeHeaderSurface.NATIVE);
+            assertEquals(0, HomeHeaderSurface.ORIGINAL);
+            assertEquals(4, HomeHeaderSurface.EDITORIAL);
+            assertEquals(5, HomeHeaderSurface.SOLID);
+            prefs.edit().putInt("header_style", 0).commit();
+            assertEquals(HomeHeaderSurface.NATIVE, HomeHeaderSurface.load(c).style);
+            assertFalse(HomeHeaderSurface.enabled(c));
+            HomeHeaderSurface.Design d = HomeHeaderSurface.defaults(HomeHeaderSurface.SOLID);
+            assertEquals(100, d.opacity);
+            assertEquals(0, d.colorChoice);
+            d = new HomeHeaderSurface.Design(d.style, 61, 0, 0, 0, false, 0, 3);
+            HomeHeaderSurface.save(c, d);
+            HomeHeaderSurface.Design restored = HomeHeaderSurface.load(c);
+            assertEquals(HomeHeaderSurface.SOLID, restored.style);
+            assertEquals(61, restored.opacity);
+            assertEquals(3, restored.colorChoice);
+            assertEquals(Color.MAGENTA, HomeHeaderSurface.designColor(restored, Color.GRAY, Color.MAGENTA));
+            assertEquals(Color.GRAY, HomeHeaderSurface.designColor(HomeHeaderSurface.defaults(HomeHeaderSurface.SOLID), Color.GRAY, Color.MAGENTA));
+            assertEquals(Color.MAGENTA, HomeHeaderSurface.designColor(HomeHeaderSurface.defaults(HomeHeaderSurface.EDITORIAL), Color.GRAY, Color.MAGENTA));
+            assertTrue(HomeHeaderSurface.enabled(c));
+        } finally { prefs.edit().clear().commit(); }
+    }
+    @Test public void floatingNewDefaultsLeaveBreathingRoom() {
+        HomeHeaderSurface.Design d = HomeHeaderSurface.defaults(HomeHeaderSurface.FLOATING);
+        assertEquals(8, d.inset);
+        assertEquals(3, d.verticalInset);
+        assertEquals(30, d.opacity);
+        assertEquals(8, HomeHeaderSurface.effectiveSpacing(d));
+    }
     @Test public void preferenceDefaultsToTransparentAndCanBeDisabled() {
         Context c = RuntimeEnvironment.getApplication();
         c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE).edit().clear().commit();
