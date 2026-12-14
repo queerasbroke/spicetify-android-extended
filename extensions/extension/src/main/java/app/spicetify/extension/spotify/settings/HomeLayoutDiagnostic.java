@@ -14,14 +14,15 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
+import app.spicetify.extension.spotify.theme.HomeHeaderSurface;
 import java.util.Locale;
 
 /** User-triggered, local report: geometry and drawing metadata only; never reads labels or images. */
 final class HomeLayoutDiagnostic {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Runnable pending;
-    private static final int MAX_ROWS = 100;
-    private static final int MAX_VISITS = 1200;
+    private static final int MAX_ROWS = 180;
+    private static final int MAX_VISITS = 2000;
     private HomeLayoutDiagnostic() {}
 
     static void arm(Activity activity) {
@@ -49,13 +50,19 @@ final class HomeLayoutDiagnostic {
         View decor = activity.getWindow().getDecorView();
         ThemeBackground.Adjustments a = ThemeBackground.adjustments(activity);
         float density = activity.getResources().getDisplayMetrics().density;
-        int top = Math.round(175 * density);
-        StringBuilder out = new StringBuilder("Spicetify Home layout diagnostic v1\n");
+        int top = Math.min(decor.getHeight(), Math.round(420 * density));
+        HomeHeaderSurface.Design h = HomeHeaderSurface.load(activity);
+        StringBuilder out = new StringBuilder("Spicetify Home layout diagnostic v2\n");
         out.append("Activity: ").append(activity.getClass().getName()).append('\n');
         out.append("Window: ").append(decor.getWidth()).append('x').append(decor.getHeight())
                 .append(" density=").append(density).append(" statusColor=").append(hex(activity.getWindow().getStatusBarColor())).append('\n');
         out.append("Preferences (restart may be pending): singleLayer=").append(a.singleLayer)
-                .append(" dim=").append(a.dim).append(" cardOpacity=").append(a.opacity).append('\n');
+                .append(" dim=").append(a.dim).append(" legacySurfaceOpacity=").append(a.opacity).append('\n');
+        out.append("Header preferences: style=").append(HomeHeaderSurface.STYLE_NAMES[h.style])
+                .append(" opacity=").append(h.opacity).append(" sideInset=").append(h.inset)
+                .append(" verticalInset=").append(h.verticalInset).append(" spacing=").append(h.spacing)
+                .append(" effectiveSpacing=").append(HomeHeaderSurface.effectiveSpacing(h))
+                .append(" color=").append(HomeHeaderSurface.COLOR_NAMES[h.colorChoice]).append('\n');
         out.append("Visible views intersecting top ").append(top).append(" px; depth/id/class/bounds/background/foreground/elevation\n");
         int[] counts = {0, 0};
         scan(decor, out, 0, top, counts);

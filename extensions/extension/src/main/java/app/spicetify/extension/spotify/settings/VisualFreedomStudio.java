@@ -194,21 +194,40 @@ final class VisualFreedomStudio {
                 int index = g.indexOfChild(v); if (index < 0) return;
                 draftHeader = HomeHeaderSurface.defaults(index); buildControls(); edited();
             });
-            if (draftHeader.style != HomeHeaderSurface.ORIGINAL) {
+            if (draftHeader.style == HomeHeaderSurface.NATIVE) {
+                controls.addView(SpotifyStyle.body(activity, "Native leaves the header to Spotify and the active theme. Its exact background is not available in this sample. Select Solid for a controlled fill."));
+            } else {
                 if (draftHeader.style != HomeHeaderSurface.CLEAR) {
                     headerSlider("Surface opacity", 100, draftHeader.opacity, "%", 0);
-                    if (draftHeader.style != HomeHeaderSurface.GRADIENT) headerSlider("Surface side inset", 20, draftHeader.inset, " dp", 1);
+                    headerColorControl();
+                    if (draftHeader.style == HomeHeaderSurface.FLOATING || draftHeader.style == HomeHeaderSurface.EDITORIAL)
+                        headerSlider("Surface side inset", 20, draftHeader.inset, " dp", 1);
                     if (draftHeader.style == HomeHeaderSurface.FLOATING) {
                         headerSlider("Corner radius", 32, draftHeader.radius, " dp", 2);
                         headerSlider("Capsule vertical inset", 6, draftHeader.verticalInset, " dp", 4);
                         SpotifyStyle.toggleRow(controls, "Capsule outline", "Use the theme accent for a subtle outline.", draftHeader.outline,
-                                (button, checked) -> { draftHeader = new HomeHeaderSurface.Design(draftHeader.style, draftHeader.opacity, draftHeader.inset, draftHeader.radius, draftHeader.spacing, checked, draftHeader.verticalInset); edited(); });
+                                (button, checked) -> { draftHeader = new HomeHeaderSurface.Design(draftHeader.style, draftHeader.opacity, draftHeader.inset, draftHeader.radius, draftHeader.spacing, checked, draftHeader.verticalInset, draftHeader.colorChoice); edited(); });
                     }
                 }
                 headerSlider("Filter row side padding", 12, draftHeader.spacing, " dp", 3);
                 if (draftHeader.style == HomeHeaderSurface.FLOATING) controls.addView(SpotifyStyle.body(activity, "Capsule margins also reserve room for the filter row; filters remain horizontally scrollable."));
             }
-            controls.addView(SpotifyStyle.body(activity, "Sample of the Home header. Native chip shapes and actions are unchanged. Apply and restart to see the real layout."));
+            controls.addView(SpotifyStyle.body(activity, "Sample of the Home header, not a screenshot. Native chip shapes and actions are unchanged. Apply and restart to see the real layout."));
+        }
+
+        void headerColorControl() {
+            Button button = compactButton("Surface color: " + HomeHeaderSurface.COLOR_NAMES[draftHeader.colorChoice], false);
+            controls.addView(button, new LinearLayout.LayoutParams(-1, -2));
+            button.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
+                    .setTitle("Surface color")
+                    .setSingleChoiceItems(HomeHeaderSurface.COLOR_NAMES, draftHeader.colorChoice, (dialog, which) -> {
+                        HomeHeaderSurface.Design d = draftHeader;
+                        draftHeader = new HomeHeaderSurface.Design(d.style, d.opacity, d.inset, d.radius, d.spacing,
+                                d.outline, d.verticalInset, which);
+                        button.setText("Surface color: " + HomeHeaderSurface.COLOR_NAMES[which]);
+                        dialog.dismiss(); edited();
+                    }).setNegativeButton("Cancel", null).show());
+            controls.addView(SpotifyStyle.body(activity, "Changes only the header surface. Native text and icon colors stay unchanged."));
         }
 
         void headerSlider(String title, int max, int value, String suffix, int field) {
@@ -221,7 +240,7 @@ final class VisualFreedomStudio {
                     label.setText(title + ": " + v + suffix); if (!fromUser) return;
                     HomeHeaderSurface.Design d = draftHeader;
                     draftHeader = new HomeHeaderSurface.Design(d.style, field == 0 ? v : d.opacity, field == 1 ? v : d.inset,
-                            field == 2 ? v : d.radius, field == 3 ? v : d.spacing, d.outline, field == 4 ? v : d.verticalInset); edited();
+                            field == 2 ? v : d.radius, field == 3 ? v : d.spacing, d.outline, field == 4 ? v : d.verticalInset, d.colorChoice); edited();
                 }
                 @Override public void onStartTrackingTouch(SeekBar seek) { }
                 @Override public void onStopTrackingTouch(SeekBar seek) { }
@@ -316,7 +335,7 @@ final class VisualFreedomStudio {
             android.util.DisplayMetrics m = getResources().getDisplayMetrics();
             float logicalWidth = Math.max(1f, m.widthPixels / m.density);
             float logicalHeight = Math.max(logicalWidth, m.heightPixels / m.density);
-            float viewport = headerDetail ? Math.min(logicalHeight, 250f) : logicalHeight;
+            float viewport = headerDetail ? Math.min(logicalHeight, 160f) : logicalHeight;
             float scale = Math.min(getWidth() / logicalWidth, getHeight() / viewport);
             if (scale <= 0) return;
             float w = logicalWidth * scale, h = viewport * scale;
@@ -328,18 +347,20 @@ final class VisualFreedomStudio {
                 int accent = SpotifyStyle.accent(), surface = SpotifyStyle.surface();
                 HomeHeaderSurface.Design hd = header == null ? HomeHeaderSurface.load(getContext()) : header;
                 final float status = 36f, row = 48f, headerBottom = status + row;
-                if (hd.style == HomeHeaderSurface.ORIGINAL) rect(c, 0, 0, logicalWidth, headerBottom, surface, 85, 0);
-                else HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
+                // Native is deliberately not simulated as a fixed opaque panel: Spotify owns that surface.
+                HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
                 text(c, "10:18", 16, 24, 14, Color.WHITE, true);
                 text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
                 float pad = HomeHeaderSurface.effectiveSpacing(hd);
                 c.save(); c.clipRect(pad, status, logicalWidth - pad, headerBottom); c.translate(pad, 0);
                 rect(c, 16, status + 8, 48, status + 40, accent, 100, 16);
                 String[] chips = {"Tudo", "Random", "Música", "Podcasts"};
-                float x = 64;
+                // Approximate the native measured chips (60/80/73/84 dp) and retain horizontal clipping.
+                float[] referenceWidths = {60f, 80f, 73f, 84f};
+                float x = 60;
                 for (int i = 0; i < chips.length; i++) {
                     paint.setTypeface(Typeface.DEFAULT); paint.setTextSize(14);
-                    float width = Math.max(60, paint.measureText(chips[i]) + 32);
+                    float width = Math.max(referenceWidths[i], paint.measureText(chips[i]) + 24);
                     rect(c, x, status + 8, x + width, status + 40, i == 0 ? accent : 0xff303030, 100, 16);
                     text(c, chips[i], x + (width - paint.measureText(chips[i])) / 2, status + 29, 14,
                             i == 0 ? SpotifyStyle.onColor(accent) : Color.WHITE, false);
