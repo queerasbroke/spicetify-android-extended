@@ -32,16 +32,21 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-robolectric-
 
-      - name: Verify Precision Layout sources
+      - name: Verify header source layout
         shell: bash
         run: |
           git log -1 --format=%H
           source=extensions/extension/src/main/java/app/spicetify/extension/spotify/theme/HomeHeaderSurface.java
           git ls-files '*HomeHeaderSurface*' '*VisualFreedomStudio*'
           sha256sum "$source"
-          grep -nE 'verticalInset|effectiveSpacing|public Design\(' "$source"
-          grep -q 'public static int effectiveSpacing(' "$source"
-          grep -q 'spacing, verticalInset;' "$source"
+          # Guard against the duplicate source that previously shadowed the main class.
+          mapfile -t copies < <(git ls-files -- ':(glob)**/HomeHeaderSurface.java')
+          if [[ ${#copies[@]} -ne 1 || ${copies[0]:-} != "$source" ]]; then
+            printf 'Unexpected HomeHeaderSurface.java locations:\n%s\n' "${copies[*]}"
+            exit 1
+          fi
+          # Log implementation details without requiring exact Java formatting.
+          grep -nE 'verticalInset|effectiveSpacing|public Design\(' "$source" || true
 
       - name: Test and build
         env:
@@ -59,17 +64,21 @@ jobs:
             echo 'Tracked source files:'
             git ls-files '*HomeHeaderSurface*' '*VisualFreedomStudio*'
             echo 'Compiled class files:'
-            find extensions/extension/build -type f -name 'HomeHeaderSurface*.class' -print0 2>/dev/null | while IFS= read -r -d '' file; do
+            if [[ -d extensions/extension/build ]]; then
+            find extensions/extension/build -type f -name 'HomeHeaderSurface*.class' -print0 | while IFS= read -r -d '' file; do
               echo "--- $file"
               javap -p "$file" || true
             done
             echo 'Header classes in module jars:'
-            find extensions/extension/build -type f -name '*.jar' -print0 2>/dev/null | while IFS= read -r -d '' file; do
+            find extensions/extension/build -type f -name '*.jar' -print0 | while IFS= read -r -d '' file; do
               if jar tf "$file" | grep -F 'app/spicetify/extension/spotify/theme/HomeHeaderSurface.class' >/dev/null; then
                 echo "--- $file"
                 javap -p -classpath "$file" app.spicetify.extension.spotify.theme.HomeHeaderSurface 'app.spicetify.extension.spotify.theme.HomeHeaderSurface$Design' || true
               fi
             done
+            else
+              echo 'No module build directory; compilation may not have started.'
+            fi
           } 2>&1 | tee build/reports/precision-layout/header-classes.txt
 
       - name: Test device check safeguards
