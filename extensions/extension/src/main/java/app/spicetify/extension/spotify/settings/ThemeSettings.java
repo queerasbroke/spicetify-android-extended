@@ -17,7 +17,6 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.Toast;
 import android.widget.TextView;
 import app.spicetify.extension.spotify.theme.SpicetifyTheme;
@@ -100,7 +99,9 @@ final class ThemeSettings {
     }
 
     private static void buildVisualFreedom(SpicetifySettingsScreen activity, LinearLayout content) {
-        SpotifyStyle.sectionTitle(content, "Visual Freedom", true);
+        TextView heading = SpotifyStyle.sectionTitle(content, "Visual Freedom", true);
+        int inset = SpotifyStyle.dp(activity, 16);
+        heading.setPadding(inset, heading.getPaddingTop(), inset, heading.getPaddingBottom());
         SpotifyStyle.actionRow(content, "Choose background image",
                 ThemeBackground.hasPersonalImage(activity) ? "Personal image selected — tap to replace" : "Choose an image from your device",
                 view -> PersonalBackgroundPicker.open(activity.hostActivity()));
@@ -123,48 +124,12 @@ final class ThemeSettings {
             });
         }
         if (ThemeBackground.hasImage(activity)) {
-            SpotifyStyle.toggleRow(content, "Blur background image", "Blur the theme's image behind Spotify's pages.",
-                    ThemeBackground.blurEnabled(activity), (button, enabled) -> {
-                        ThemeBackground.setBlur(activity, enabled);
-                        // Spotify draws the image when its screen is created.
-                        PatchSettings.markRestartRequired();
-                        activity.refresh();
-                    });
+            SpotifyStyle.actionRow(content, "Live Studio", "Preview your image and adjust blur, dimming, opacity and framing before applying.",
+                    view -> VisualFreedomStudio.open(activity));
+            ThemeBackground.Adjustments current = ThemeBackground.adjustments(activity);
+            content.addView(intro(activity, "Background dim: " + current.dim + "% · Card opacity: " + current.opacity
+                    + "% · Blur background image: " + (current.blur ? (current.strength == 0 ? "Auto" : current.strength) : "Off")));
         }
-        if (ThemeBackground.hasImage(activity)) {
-            slider(activity, content, "Background dim", 100, ThemeBackground.dimPercent(activity), "%", value -> ThemeBackground.setDimPercent(activity, value));
-            if (ThemeBackground.blurEnabled(activity)) {
-                slider(activity, content, "Blur strength", 24, ThemeBackground.blurStrength(activity), "", value -> ThemeBackground.setBlurStrength(activity, value));
-                content.addView(intro(activity, "0 = original automatic blur. Higher values soften the image."));
-            }
-            slider(activity, content, "Card opacity", 100, ThemeBackground.surfacePercent(activity), "%", value -> ThemeBackground.setSurfacePercent(activity, value));
-            content.addView(intro(activity, "Restart Spotify to apply background changes. Some native surfaces keep their original colors."));
-        }
-    }
-
-    private static void slider(SpicetifySettingsScreen activity, LinearLayout content, String name,
-                               int max, int initial, String suffix, Choice change) {
-        TextView label = intro(activity, name + ": " + initial + suffix);
-        content.addView(label);
-        SeekBar slider = new SeekBar(activity);
-        slider.setMax(max);
-        slider.setProgress(initial);
-        slider.setContentDescription(name);
-        int padding = SpotifyStyle.dp(activity, 16);
-        slider.setPadding(padding, 0, padding, 0);
-        content.addView(slider, new LinearLayout.LayoutParams(-1, SpotifyStyle.dp(activity, 48)));
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                label.setText(name + ": " + value + suffix);
-                if (fromUser) {
-                    change.chosen(value);
-                    PatchSettings.markRestartRequired();
-                    activity.refreshRestartBar();
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
-        });
     }
 
     interface Choice {
