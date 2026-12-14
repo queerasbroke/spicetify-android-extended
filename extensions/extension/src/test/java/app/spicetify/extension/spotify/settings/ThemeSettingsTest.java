@@ -345,7 +345,7 @@ public class ThemeSettingsTest {
                 for (RadioButton radio : all(editor, RadioButton.class)) {
                     presets.add(radio.getText().toString());
                 }
-                assertEquals(List.of("Native", "Clear", "Floating capsule",
+                assertEquals(List.of("Clear", "Floating capsule",
                         "Soft gradient", "Editorial line", "Solid"), presets);
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
