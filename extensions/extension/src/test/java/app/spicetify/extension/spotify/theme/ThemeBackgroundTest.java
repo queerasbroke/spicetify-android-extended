@@ -117,6 +117,46 @@ public class ThemeBackgroundTest {
     }
 
     @Test
+    public void editorDraftDoesNotChangePreferencesUntilSaved() {
+        ThemeBackground.Adjustments before = ThemeBackground.adjustments(context);
+        ThemeBackground.Adjustments draft = new ThemeBackground.Adjustments(true, 18, 20, 70, 140, 25, 80, false);
+        assertEquals(before.dim, ThemeBackground.dimPercent(context));
+        assertFalse(ThemeBackground.blurEnabled(context));
+        ThemeBackground.saveAdjustments(context, draft);
+        ThemeBackground.Adjustments saved = ThemeBackground.adjustments(context);
+        assertTrue(saved.blur);
+        assertEquals(18, saved.strength);
+        assertEquals(20, saved.dim);
+        assertEquals(70, saved.opacity);
+        assertEquals(140, saved.zoom);
+        assertEquals(25, saved.x);
+        assertEquals(80, saved.y);
+        assertFalse(saved.singleLayer);
+    }
+
+    @Test
+    @Config(shadows = SpotifyIds.class)
+    public void legacyBackgroundLayerIsAvailableAsFallback() throws IOException {
+        save(png(8, 4));
+        Activity activity = spotify();
+        ThemeBackground.saveAdjustments(context, new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, false));
+        ThemeBackground.applyTo(activity);
+        assertNotNull(activity.findViewById(MAIN_CONTENT).getBackground());
+    }
+
+    @Test
+    public void previewFramingClampsAndKeepsDraftSeparate() {
+        ThemeBackground.Adjustments draft = new ThemeBackground.Adjustments(false, 25, -1, 102, 500, -3, 105, true);
+        assertEquals(200, draft.zoom);
+        assertEquals(0, draft.x);
+        assertEquals(100, draft.y);
+        assertEquals(0, draft.dim);
+        assertEquals(100, draft.opacity);
+        assertEquals(24, draft.strength);
+        assertEquals(100, ThemeBackground.adjustments(context).zoom);
+    }
+
+    @Test
     public void doesNothingWhenNoBackgroundFileIsSaved() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         Drawable before = activity.getWindow().getDecorView().getBackground();
@@ -138,7 +178,7 @@ public class ThemeBackgroundTest {
 
         // Spotify paints android:id/content black above the window, so it's cleared.
         assertNull(content.getBackground());
-        assertNotNull(activity.findViewById(MAIN_CONTENT).getBackground());
+        assertNull(activity.findViewById(MAIN_CONTENT).getBackground());
         assertNotSame(window, activity.getWindow().getDecorView().getBackground());
     }
 
@@ -374,9 +414,9 @@ public class ThemeBackgroundTest {
         return activity;
     }
 
-    /** What main_content's background draws at this size. */
+    /** What the shared preview/window renderer draws at this size. */
     private static Bitmap drawn(Activity activity, int width, int height) {
-        Drawable background = activity.findViewById(MAIN_CONTENT).getBackground();
+        Drawable background = ThemeBackground.previewDrawable(ThemeBackground.cached, ThemeBackground.adjustments(activity));
         background.setBounds(0, 0, width, height);
         Bitmap drawn = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         background.draw(new Canvas(drawn));
