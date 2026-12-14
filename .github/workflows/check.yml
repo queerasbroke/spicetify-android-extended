@@ -32,10 +32,45 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-robolectric-
 
+      - name: Verify Precision Layout sources
+        shell: bash
+        run: |
+          git log -1 --format=%H
+          source=extensions/extension/src/main/java/app/spicetify/extension/spotify/theme/HomeHeaderSurface.java
+          git ls-files '*HomeHeaderSurface*' '*VisualFreedomStudio*'
+          sha256sum "$source"
+          grep -nE 'verticalInset|effectiveSpacing|public Design\(' "$source"
+          grep -q 'public static int effectiveSpacing(' "$source"
+          grep -q 'spacing, verticalInset;' "$source"
+
       - name: Test and build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew :extensions:extension:testDebugUnitTest :extensions:extension:lintDebug :patches:test buildAndroid --no-daemon --stacktrace
+        run: |
+          ./gradlew clean --no-daemon --no-build-cache --stacktrace
+          ./gradlew :extensions:extension:testDebugUnitTest :extensions:extension:lintDebug :patches:test buildAndroid --no-daemon --no-build-cache --rerun-tasks --stacktrace
+
+      - name: Inspect compiled header classes on failure
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p build/reports/precision-layout
+          {
+            echo 'Tracked source files:'
+            git ls-files '*HomeHeaderSurface*' '*VisualFreedomStudio*'
+            echo 'Compiled class files:'
+            find extensions/extension/build -type f -name 'HomeHeaderSurface*.class' -print0 2>/dev/null | while IFS= read -r -d '' file; do
+              echo "--- $file"
+              javap -p "$file" || true
+            done
+            echo 'Header classes in module jars:'
+            find extensions/extension/build -type f -name '*.jar' -print0 2>/dev/null | while IFS= read -r -d '' file; do
+              if jar tf "$file" | grep -F 'app/spicetify/extension/spotify/theme/HomeHeaderSurface.class' >/dev/null; then
+                echo "--- $file"
+                javap -p -classpath "$file" app.spicetify.extension.spotify.theme.HomeHeaderSurface 'app.spicetify.extension.spotify.theme.HomeHeaderSurface$Design' || true
+              fi
+            done
+          } 2>&1 | tee build/reports/precision-layout/header-classes.txt
 
       - name: Test device check safeguards
         run: python3 scripts/test-device-check.py
