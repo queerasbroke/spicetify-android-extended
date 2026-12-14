@@ -24,6 +24,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
 import app.spicetify.extension.spotify.theme.HomeHeaderSurface;
+import static app.spicetify.extension.spotify.theme.HomeHeaderSurface.*;
+import android.widget.EditText;
+import android.app.AlertDialog;
+import java.util.Locale;
+import java.util.Map;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -44,6 +51,8 @@ final class VisualFreedomStudio {
         final boolean headerOnly;
         final HomeHeaderSurface.Design originalHeader;
         HomeHeaderSurface.Design draftHeader;
+        final Map<String,HomeHeaderSurface.Design> presets;
+        final HomeHeaderSurface.Design[] styleDrafts = new HomeHeaderSurface.Design[HomeHeaderSurface.SOLID + 1];
         final Handler main = new Handler(Looper.getMainLooper());
         final ExecutorService worker = Executors.newSingleThreadExecutor();
         final Preview preview;
@@ -58,7 +67,9 @@ final class VisualFreedomStudio {
 
         Editor(SpicetifySettingsScreen activity, boolean headerOnly) {
             this.activity = activity; this.headerOnly = headerOnly;
+            presets = headerOnly ? HomeHeaderSurface.loadPresets(activity) : new java.util.TreeMap<>();
             originalHeader = HomeHeaderSurface.load(activity); draftHeader = originalHeader;
+            if (headerOnly) for (int i = CLEAR; i <= SOLID; i++) styleDrafts[i] = HomeHeaderSurface.loadStyle(activity, i);
             original = ThemeBackground.adjustments(activity);
             draft = original;
             preview = new Preview(activity);
@@ -78,7 +89,7 @@ final class VisualFreedomStudio {
             compare = compactButton("Before / after", false);
             compare.setOnClickListener(v -> { before = !before; updateCompare(); render(); });
             actions.addView(compare, new LinearLayout.LayoutParams(0, -2, 1));
-            Button reset = compactButton("Reset", false);
+            Button reset = compactButton(headerOnly ? "Reset style" : "Reset", false);
             actions.addView(reset, new LinearLayout.LayoutParams(0, -2, 1));
             Button expand = compactButton("Enlarge", false);
             actions.addView(expand, new LinearLayout.LayoutParams(0, -2, 1));
@@ -102,7 +113,7 @@ final class VisualFreedomStudio {
                 expand.setText(enlarged ? "Controls" : "Enlarge");
             });
             reset.setOnClickListener(v -> {
-                if (headerOnly) draftHeader = HomeHeaderSurface.defaults(HomeHeaderSurface.CLEAR);
+                if (headerOnly) draftHeader = HomeHeaderSurface.defaults(draftHeader.style);
                 else draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true);
                 before = false; updateCompare(); buildControls(); scroll.scrollTo(0, 0); render();
             });
@@ -117,7 +128,7 @@ final class VisualFreedomStudio {
             Button apply = compactButton("Apply", true);
             apply.setOnClickListener(v -> {
                 if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return; }
-                if (headerOnly) HomeHeaderSurface.save(activity, draftHeader);
+                if (headerOnly) { styleDrafts[draftHeader.style] = draftHeader; HomeHeaderSurface.saveAll(activity, draftHeader, styleDrafts, presets); }
                 else ThemeBackground.saveAdjustments(activity, draft);
                 PatchSettings.markRestartRequired();
                 activity.refresh();
@@ -180,72 +191,183 @@ final class VisualFreedomStudio {
         }
 
         void buildHeaderControls() {
-            controls.addView(SpotifyStyle.body(activity, "Header style · native filters are preserved"));
+            controls.addView(SpotifyStyle.body(activity, "Header style · native filters are preserved. Each style remembers its own edits."));
             RadioGroup styles = new RadioGroup(activity);
             styles.setOrientation(LinearLayout.VERTICAL);
-            for (int i = 0; i < HomeHeaderSurface.STYLE_NAMES.length; i++) {
+            for (int i = CLEAR; i <= SOLID; i++) {
                 RadioButton radio = new RadioButton(activity); radio.setId(View.generateViewId());
-                radio.setText(HomeHeaderSurface.STYLE_NAMES[i]); SpotifyStyle.style(radio);
+                radio.setText(STYLE_NAMES[i]); SpotifyStyle.style(radio);
                 styles.addView(radio); if (i == draftHeader.style) styles.check(radio.getId());
             }
             controls.addView(styles);
+            Button manage = compactButton("Manage presets (" + presets.size() + ")",false);
+            controls.addView(manage); manage.setOnClickListener(v->managePresets());
             styles.setOnCheckedChangeListener((g, id) -> {
                 View v = g.findViewById(id); if (v == null) return;
-                int index = g.indexOfChild(v); if (index < 0) return;
-                draftHeader = HomeHeaderSurface.defaults(index); buildControls(); edited();
+                int index = g.indexOfChild(v) + CLEAR; if (index < CLEAR || index > SOLID) return;
+                styleDrafts[draftHeader.style] = draftHeader;
+                draftHeader = styleDrafts[index]; buildControls(); edited();
             });
-            if (draftHeader.style == HomeHeaderSurface.NATIVE) {
-                controls.addView(SpotifyStyle.body(activity, "Native leaves the header to Spotify and the active theme. Its exact background is not available in this sample. Select Solid for a controlled fill."));
-            } else {
-                if (draftHeader.style != HomeHeaderSurface.CLEAR) {
-                    headerSlider("Surface opacity", 100, draftHeader.opacity, "%", 0);
-                    headerColorControl();
-                    if (draftHeader.style == HomeHeaderSurface.FLOATING || draftHeader.style == HomeHeaderSurface.EDITORIAL)
-                        headerSlider("Surface side inset", 20, draftHeader.inset, " dp", 1);
-                    if (draftHeader.style == HomeHeaderSurface.FLOATING) {
-                        headerSlider("Corner radius", 32, draftHeader.radius, " dp", 2);
-                        headerSlider("Capsule vertical inset", 6, draftHeader.verticalInset, " dp", 4);
-                        SpotifyStyle.toggleRow(controls, "Capsule outline", "Use the theme accent for a subtle outline.", draftHeader.outline,
-                                (button, checked) -> { draftHeader = new HomeHeaderSurface.Design(draftHeader.style, draftHeader.opacity, draftHeader.inset, draftHeader.radius, draftHeader.spacing, checked, draftHeader.verticalInset, draftHeader.colorChoice); edited(); });
+            int style = draftHeader.style;
+            if (style != CLEAR) {
+                headerColorControl(style == GRADIENT ? "Start color" : "Surface color", COLOR_CHOICE, CUSTOM_COLOR, draftHeader.colorChoice, draftHeader.customColor);
+                headerSlider(style == GRADIENT ? "Start opacity" : "Surface opacity", 0, 100, draftHeader.opacity, "%", OPACITY);
+                if (style == FLOATING || style == SOLID || style == EDITORIAL) {
+                    headerSlider("Surface side inset", 0, 20, draftHeader.inset, " dp", INSET);
+                    headerSlider(style == EDITORIAL ? "Line bottom inset" : "Surface vertical inset", 0, 6, draftHeader.verticalInset, " dp", VERTICAL);
+                }
+                if (style == FLOATING || style == SOLID) {
+                    headerSlider("Corner radius", 0, 32, draftHeader.radius, " dp", RADIUS);
+                    SpotifyStyle.toggleRow(controls, "Outline", "Independent from the surface fill.", draftHeader.outline,
+                            (button, checked) -> { draftHeader = draftHeader.with(OUTLINE,checked?1:0); buildControls(); edited(); });
+                    if (draftHeader.outline) {
+                        headerColorControl("Outline color", BORDER_CHOICE, BORDER_COLOR, draftHeader.borderChoice,draftHeader.borderColor);
+                        headerSlider("Outline opacity",0,100,draftHeader.borderOpacity,"%",BORDER_OPACITY);
+                        headerSlider("Outline thickness",0,8,draftHeader.borderWidth," dp",BORDER_WIDTH);
                     }
                 }
-                headerSlider("Filter row side padding", 12, draftHeader.spacing, " dp", 3);
-                if (draftHeader.style == HomeHeaderSurface.FLOATING) controls.addView(SpotifyStyle.body(activity, "Capsule margins also reserve room for the filter row; filters remain horizontally scrollable."));
+                if (style == GRADIENT) {
+                    headerColorControl("End color", END_CHOICE, END_COLOR, draftHeader.endChoice,draftHeader.endColor);
+                    controls.addView(SpotifyStyle.body(activity,"Theme at the end follows the start color; choose Custom HEX for a separate color."));
+                    headerSlider("End opacity",0,100,draftHeader.endOpacity,"%",END_OPACITY);
+                    Button direction = compactButton("Direction: " + DIRECTIONS[draftHeader.direction],false);
+                    controls.addView(direction);
+                    direction.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle("Gradient direction")
+                            .setSingleChoiceItems(DIRECTIONS,draftHeader.direction,(dialog,which)->{
+                                draftHeader = draftHeader.with(DIRECTION,which); direction.setText("Direction: "+DIRECTIONS[which]); dialog.dismiss(); edited();
+                            }).setNegativeButton("Cancel",null).show());
+                    headerSlider("Transition midpoint",5,95,draftHeader.midpoint,"%",MIDPOINT);
+                }
+                if (style == EDITORIAL) headerSlider("Line thickness",1,8,draftHeader.lineWidth," dp",LINE_WIDTH);
             }
-            controls.addView(SpotifyStyle.body(activity, "Sample of the Home header, not a screenshot. Native chip shapes and actions are unchanged. Apply and restart to see the real layout."));
+            headerSlider("Filter row side padding",0,12,draftHeader.spacing," dp",SPACING);
+            if (style == FLOATING || style == SOLID) controls.addView(SpotifyStyle.body(activity,"Inset surfaces reserve extra room for the filter row. Scroll horizontally to reach more filters."));
+            controls.addView(SpotifyStyle.body(activity,"Sample of the Home header, not a screenshot. Apply saves style edits and preset changes; Cancel discards them. Load a preset and save under a new name to duplicate it. Restart to see the real layout."));
         }
 
-        void headerColorControl() {
-            Button button = compactButton("Surface color: " + HomeHeaderSurface.COLOR_NAMES[draftHeader.colorChoice], false);
-            controls.addView(button, new LinearLayout.LayoutParams(-1, -2));
-            button.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
-                    .setTitle("Surface color")
-                    .setSingleChoiceItems(HomeHeaderSurface.COLOR_NAMES, draftHeader.colorChoice, (dialog, which) -> {
-                        HomeHeaderSurface.Design d = draftHeader;
-                        draftHeader = new HomeHeaderSurface.Design(d.style, d.opacity, d.inset, d.radius, d.spacing,
-                                d.outline, d.verticalInset, which);
-                        button.setText("Surface color: " + HomeHeaderSurface.COLOR_NAMES[which]);
-                        dialog.dismiss(); edited();
-                    }).setNegativeButton("Cancel", null).show());
-            controls.addView(SpotifyStyle.body(activity, "Changes only the header surface. Native text and icon colors stay unchanged."));
+        void managePresets() {
+            String[] actions={"Save as new preset","Load preset","Delete preset","Export current design","Import design"};
+            new AlertDialog.Builder(activity).setTitle("Header presets").setItems(actions,(dialog,which)->{
+                switch(which){
+                    case 0: namePreset(); break;
+                    case 1: choosePreset(false); break;
+                    case 2: choosePreset(true); break;
+                    case 3:
+                        ClipboardManager clipboard=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("Header design",HomeHeaderSurface.encode(draftHeader))); Toast.makeText(activity,"Design copied",Toast.LENGTH_SHORT).show();}
+                        break;
+                    case 4: importPreset(); break;
+                    default: break;
+                }
+            }).setNegativeButton("Cancel",null).show();
+        }
+        void namePreset() {
+            EditText name=new EditText(activity); SpotifyStyle.style(name); name.setSingleLine(true); name.setHint("Preset name");
+            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Save as new preset").setView(name)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create(); d.show();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                String key=name.getText().toString().trim();
+                if(key.isEmpty()||key.length()>60){name.setError("Use 1–60 characters");return;}
+                if(presets.containsKey(key)){name.setError("Choose a different name");return;}
+                if(presets.size()>=50){name.setError("Maximum 50 presets");return;}
+                presets.put(key,draftHeader); d.dismiss(); buildControls();
+            });
+        }
+        void choosePreset(boolean delete) {
+            if(presets.isEmpty()){Toast.makeText(activity,"No saved presets",Toast.LENGTH_SHORT).show();return;}
+            String[] names=presets.keySet().toArray(new String[0]);
+            new AlertDialog.Builder(activity).setTitle(delete?"Delete preset":"Load preset").setItems(names,(dialog,which)->{
+                String name=names[which];
+                if(delete){new AlertDialog.Builder(activity).setTitle("Delete "+name+"?")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Delete",(confirm,button)->{presets.remove(name);buildControls();}).show();}
+                else { usePreset(presets.get(name)); }
+            }).setNegativeButton("Cancel",null).show();
+        }
+        void usePreset(HomeHeaderSurface.Design design) {
+            if(design==null)return;
+            styleDrafts[draftHeader.style]=draftHeader; draftHeader=design;
+            styleDrafts[design.style]=design; buildControls(); edited();
+        }
+        void importPreset() {
+            EditText input=new EditText(activity); SpotifyStyle.style(input); input.setHint("Paste exported design JSON"); input.setMinLines(3); input.setMaxLines(6);
+            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Import design").setView(input)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Import",null).create(); d.show();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                try { HomeHeaderSurface.Design design=HomeHeaderSurface.decode(input.getText().toString()); d.dismiss(); usePreset(design); }
+                catch(IllegalArgumentException ex){input.setError("Invalid or unsupported header design");}
+            });
         }
 
-        void headerSlider(String title, int max, int value, String suffix, int field) {
-            TextView label = SpotifyStyle.body(activity, title + ": " + value + suffix); controls.addView(label);
-            SeekBar bar = new SeekBar(activity); bar.setMax(max); bar.setProgress(value); bar.setContentDescription(title);
+        String hexColor(int color) { return String.format(Locale.ROOT,"#%06X",color & 0xffffff); }
+
+        void headerColorControl(String title, int choiceField, int customField, int choice, int custom) {
+            Button button = compactButton(title + ": " + (choice == 4 ? hexColor(custom) : COLOR_NAMES[choice]),false);
+            controls.addView(button,new LinearLayout.LayoutParams(-1,-2));
+            button.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle(title)
+                    .setSingleChoiceItems(COLOR_NAMES,choice,(dialog,which)->{
+                        dialog.dismiss();
+                        if (which == 4) showColorPicker(title,choiceField,customField,custom);
+                        else { draftHeader = draftHeader.with(choiceField,which); buildControls(); edited(); }
+                    }).setNegativeButton("Cancel",null).show());
+        }
+
+        void showColorPicker(String title, int choiceField, int customField, int initial) {
+            LinearLayout panel = SpotifyStyle.column(activity);
+            int padding=SpotifyStyle.dp(activity,16); panel.setPadding(padding,padding,padding,padding);
+            View swatch = new View(activity); panel.addView(swatch,new LinearLayout.LayoutParams(-1,SpotifyStyle.dp(activity,40)));
+            EditText hex = new EditText(activity); SpotifyStyle.style(hex); hex.setSingleLine(true); hex.setText(hexColor(initial)); panel.addView(hex);
+            int[] rgb = {Color.red(initial),Color.green(initial),Color.blue(initial)};
+            SeekBar[] channels = new SeekBar[3]; boolean[] syncing={false};
+            String[] names={"Red","Green","Blue"};
+            Runnable update = () -> { int color=Color.rgb(rgb[0],rgb[1],rgb[2]); swatch.setBackgroundColor(color); };
+            for (int i=0;i<3;i++) {
+                final int channel=i; panel.addView(SpotifyStyle.body(activity,names[i]));
+                SeekBar seek=new SeekBar(activity); channels[i]=seek; seek.setMax(255); seek.setProgress(rgb[i]); seek.setContentDescription(names[i]); panel.addView(seek);
+                seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){
+                        if(!fromUser||syncing[0])return; rgb[channel]=value; syncing[0]=true;
+                        hex.setText(hexColor(Color.rgb(rgb[0],rgb[1],rgb[2]))); syncing[0]=false; update.run();
+                    }
+                    @Override public void onStartTrackingTouch(SeekBar b){}
+                    @Override public void onStopTrackingTouch(SeekBar b){}
+                });
+            }
+            hex.addTextChangedListener(new android.text.TextWatcher(){
+                @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                @Override public void onTextChanged(CharSequence s,int start,int before,int count){
+                    if(syncing[0]||!s.toString().matches("#?[0-9a-fA-F]{6}"))return;
+                    String raw=s.toString(); int color=Color.parseColor(raw.startsWith("#")?raw:"#"+raw);
+                    rgb[0]=Color.red(color); rgb[1]=Color.green(color); rgb[2]=Color.blue(color);
+                    for(int i=0;i<3;i++)channels[i].setProgress(rgb[i]); update.run();
+                }
+                @Override public void afterTextChanged(android.text.Editable e){}
+            }); update.run();
+            ScrollView scroll = new ScrollView(activity); scroll.addView(panel);
+            AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Use color",null).create();
+            dialog.show(); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                String raw=hex.getText().toString().trim();
+                if(!raw.matches("#?[0-9a-fA-F]{6}")){hex.setError("Enter six hexadecimal digits");return;}
+                int color=Color.parseColor(raw.startsWith("#")?raw:"#"+raw);
+                draftHeader=draftHeader.with(choiceField,4).with(customField,color); dialog.dismiss(); buildControls(); edited();
+            });
+        }
+
+        void headerSlider(String title, int min, int max, int value, String suffix, int field) {
+            TextView label = SpotifyStyle.body(activity, title + ": " + sliderValue(value,field) + suffix); controls.addView(label);
+            SeekBar bar = new SeekBar(activity); bar.setMax(max-min); bar.setProgress(value-min); bar.setContentDescription(title);
             ColorStateList tint = ColorStateList.valueOf(SpotifyStyle.accent()); bar.setProgressTintList(tint); bar.setThumbTintList(tint);
             controls.addView(bar, new LinearLayout.LayoutParams(-1, SpotifyStyle.dp(activity, 40)));
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar seek, int v, boolean fromUser) {
-                    label.setText(title + ": " + v + suffix); if (!fromUser) return;
-                    HomeHeaderSurface.Design d = draftHeader;
-                    draftHeader = new HomeHeaderSurface.Design(d.style, field == 0 ? v : d.opacity, field == 1 ? v : d.inset,
-                            field == 2 ? v : d.radius, field == 3 ? v : d.spacing, d.outline, field == 4 ? v : d.verticalInset, d.colorChoice); edited();
+                    v+=min; label.setText(title + ": " + sliderValue(v,field) + suffix); if (!fromUser) return;
+                    draftHeader=draftHeader.with(field,v); edited();
                 }
                 @Override public void onStartTrackingTouch(SeekBar seek) { }
                 @Override public void onStopTrackingTouch(SeekBar seek) { }
             });
         }
+        String sliderValue(int v,int field) { return field==BORDER_WIDTH||field==LINE_WIDTH ? String.format(Locale.ROOT,"%.1f",v/2f) : Integer.toString(v); }
 
         void slider(String title, int min, int max, int value, String suffix, int field) {
             TextView label = SpotifyStyle.body(activity, title + ": " + value + suffix);
@@ -347,7 +469,7 @@ final class VisualFreedomStudio {
                 int accent = SpotifyStyle.accent(), surface = SpotifyStyle.surface();
                 HomeHeaderSurface.Design hd = header == null ? HomeHeaderSurface.load(getContext()) : header;
                 final float status = 36f, row = 48f, headerBottom = status + row;
-                // Native is deliberately not simulated as a fixed opaque panel: Spotify owns that surface.
+                // Draw the same controlled header surface as the installed Home.
                 HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
                 text(c, "10:18", 16, 24, 14, Color.WHITE, true);
                 text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);

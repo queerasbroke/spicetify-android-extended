@@ -62,7 +62,11 @@ final class HomeLayoutDiagnostic {
                 .append(" opacity=").append(h.opacity).append(" sideInset=").append(h.inset)
                 .append(" verticalInset=").append(h.verticalInset).append(" spacing=").append(h.spacing)
                 .append(" effectiveSpacing=").append(HomeHeaderSurface.effectiveSpacing(h))
-                .append(" color=").append(HomeHeaderSurface.COLOR_NAMES[h.colorChoice]).append('\n');
+                .append(" color=").append(HomeHeaderSurface.COLOR_NAMES[h.colorChoice])
+                .append(" customColor=").append(hex(h.customColor)).append(" outline=").append(h.outline)
+                .append(" borderOpacity=").append(h.borderOpacity).append(" borderWidthHalfDp=").append(h.borderWidth)
+                .append(" gradientDirection=").append(h.direction).append(" endOpacity=").append(h.endOpacity)
+                .append(" midpoint=").append(h.midpoint).append('\n');
         out.append("Visible views intersecting top ").append(top).append(" px; depth/id/class/bounds/background/foreground/elevation\n");
         int[] counts = {0, 0};
         scan(decor, out, 0, top, counts);
