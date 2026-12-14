@@ -81,10 +81,12 @@ public class ThemeRuntimeTest {
     public void clearTheSavedTheme() throws IOException {
         context.deleteSharedPreferences("spicetify_theme");
         ThemeBackground.replace(context, null);
+        ThemeBackground.clearPersonalImage(context);
     }
 
     @After
     public void restoreSpotifyColors() {
+        ThemeBackground.clearPersonalImage(context);
         ComposeTheme.tables = ComposeTheme.parse("");
         ComposeTheme.update(Collections.<String, Integer>emptyMap(), false);
     }
@@ -231,6 +233,22 @@ public class ThemeRuntimeTest {
         assertArrayEquals(saved, Files.readAllBytes(image.toPath()));
         assertFalse(new File(image.getPath() + ".tmp").exists());
         assertEquals(ThemePresets.STOCK, ThemeState.load(context).kind);
+    }
+
+    @Test
+    @Config(shadows = Patched.class)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void personalImageSurvivesSelectingStockAndCustomColors() throws IOException {
+        ThemeBackground.savePersonalImage(context, ThemeBackgroundTest.png(8, 4));
+        ComposeTheme.tables = ComposeTheme.parse("a.a=base@FF121212");
+        ThemeRuntime.install(context);
+        assertEquals(0x01121212L << 32, ((ComposeThemeTest.Palette) ComposeTheme.palette(stock)).a.a);
+        assertTrue(ThemeRuntime.select(context, ThemeState.Selection.preset(ThemePresets.OLED, "OLED")));
+        assertTrue(ThemeBackground.hasPersonalImage(context));
+        assertEquals(0x01000000L << 32, ((ComposeThemeTest.Palette) ComposeTheme.palette(stock)).a.a);
+        assertTrue(ThemeBackground.clearPersonalImage(context));
+        assertTrue(ThemeRuntime.select(context, ThemeState.Selection.preset(ThemePresets.OLED, "OLED")));
+        assertEquals(0xFF000000L << 32, ((ComposeThemeTest.Palette) ComposeTheme.palette(stock)).a.a);
     }
 
     /** A scheme like the ones the Marketplace applies with an image. */

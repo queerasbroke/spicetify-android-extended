@@ -79,7 +79,41 @@ public class ThemeBackgroundTest {
     @After
     public void removeTheImage() throws IOException {
         ThemeBackground.replace(context, null);
+        ThemeBackground.clearPersonalImage(context);
         context.deleteSharedPreferences("spicetify_theme");
+    }
+
+    @Test
+    public void personalImageSurvivesThemeChangesAndCanBeRemoved() throws IOException {
+        ThemeBackground.replace(context, ThemeBackground.stage(context, png(8, 4)));
+        ThemeBackground.savePersonalImage(context, png(4, 8));
+        assertTrue(ThemeBackground.hasPersonalImage(context));
+        ThemeBackground.replace(context, null);
+        assertTrue(ThemeBackground.hasImage(context));
+        assertTrue(ThemeBackground.clearPersonalImage(context));
+        assertFalse(ThemeBackground.hasImage(context));
+    }
+
+    @Test
+    public void removingPersonalImageRevealsThemeImage() throws IOException {
+        ThemeBackground.replace(context, ThemeBackground.stage(context, png(8, 4)));
+        ThemeBackground.savePersonalImage(context, png(4, 8));
+        assertTrue(ThemeBackground.clearPersonalImage(context));
+        assertFalse(ThemeBackground.hasPersonalImage(context));
+        assertTrue(ThemeBackground.hasImage(context));
+    }
+
+    @Test
+    public void backgroundControlsPersistAndClamp() {
+        assertEquals(50, ThemeBackground.dimPercent(context));
+        assertEquals(25, ThemeBackground.surfacePercent(context));
+        assertEquals(0, ThemeBackground.blurStrength(context));
+        ThemeBackground.setDimPercent(context, 120);
+        ThemeBackground.setSurfacePercent(context, -5);
+        ThemeBackground.setBlurStrength(context, 99);
+        assertEquals(100, ThemeBackground.dimPercent(context));
+        assertEquals(0, ThemeBackground.surfacePercent(context));
+        assertEquals(24, ThemeBackground.blurStrength(context));
     }
 
     @Test
