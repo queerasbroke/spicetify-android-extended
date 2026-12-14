@@ -166,6 +166,15 @@ public final class SpicetifySettingsScreen extends ContextThemeWrapper {
         }
     }
 
+    /** Host for the system document picker; settings itself is a dialog. */
+    Activity hostActivity() { return activity; }
+
+    static void refreshAppearancePages() {
+        for (SpicetifySettingsScreen screen : new ArrayList<>(shown)) {
+            if (PAGE_APPEARANCE.equals(screen.page)) screen.refresh();
+        }
+    }
+
     /** Opens another page above this one. */
     void openPage(String page) {
         open(activity, page);
