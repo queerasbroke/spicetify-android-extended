@@ -70,6 +70,7 @@ public final class ThemeBackground {
         // A single window-sized image avoids independent crops in the main content.
         // Legacy mode is available if a Spotify surface obscures the window.
         mainContent.setBackground(options.singleLayer ? null : new CenterCrop(cached, options));
+        if (HomeHeaderSurface.enabled(activity)) HomeHeaderSurface.install(mainContent);
     }
 
     /** Whether an image is saved to draw behind Spotify. */
