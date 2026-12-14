@@ -282,34 +282,29 @@ public class ThemeSettingsTest {
     }
 
     @Test @Config(shadows = Patched.class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    public void whileAThemeHasAnImageItsBlurSwitchShowsAndAThemeWithoutOneClearsIt() {
+    public void whileAThemeHasAnImageItsStudioShowsAndAThemeWithoutOneClearsIt() {
         // The Marketplace applies a theme's image with its scheme.
         assertTrue(ThemeRuntime.select(RuntimeEnvironment.getApplication(), new ThemeState.Selection(ThemeState.SCHEME,
                 "Galaxy V2 (base)", Collections.singletonMap("main", 0xFF000000)), ThemeBackgroundTest.png(8, 4)));
         try (var controller = appearance()) {
             View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-            Switch blur = toggle(root, "Blur background image");
-            assertNotNull(blur);
-            assertFalse(blur.isChecked());
+            assertNotNull(row(root, "Live Studio"));
+            assertFalse(ThemeBackground.blurEnabled(controller.get()));
             assertEquals(View.GONE, restartBar(root).getVisibility());
-            blur.performClick();
-            assertTrue(ThemeBackground.blurEnabled(controller.get()));
-            // Spotify draws the image again, blurred, when it restarts.
-            assertEquals(View.VISIBLE, restartBar(root).getVisibility());
 
             row(root, "Midnight").performClick();
             button(ShadowDialog.getLatestDialog(), "Later").performClick();
             assertFalse(ThemeBackground.hasImage(controller.get()));
-            assertNull(toggle(root, "Blur background image"));
+            assertNull(row(root, "Live Studio"));
         }
     }
 
-    @Test @Config(shadows = Patched.class) public void withoutAnImageThereIsNoBlurSwitch() {
+    @Test @Config(shadows = Patched.class) public void withoutAnImageThereIsNoStudio() {
         try (var controller = appearance()) {
             View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
             row(root, "Midnight").performClick();
             button(ShadowDialog.getLatestDialog(), "Later").performClick();
-            assertNull(toggle(root, "Blur background image"));
+            assertNull(row(root, "Live Studio"));
         }
     }
 
