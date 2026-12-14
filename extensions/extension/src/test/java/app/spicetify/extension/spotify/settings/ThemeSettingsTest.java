@@ -342,6 +342,8 @@ public class ThemeSettingsTest {
                 assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
                 assertTrue(hasTextContaining(editor, "Floating capsule"));
                 assertTrue(hasTextContaining(editor, "Editorial line"));
+                button(studio, "Show full Home").performClick();
+                button(studio, "Show header detail").performClick();
                 assertTrue(hasTextContaining(editor, "Soft gradient"));
                 assertTrue(hasTextContaining(editor, "Original"));
             } finally { studio.dismiss(); }
