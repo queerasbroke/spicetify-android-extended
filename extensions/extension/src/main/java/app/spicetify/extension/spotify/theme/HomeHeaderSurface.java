@@ -27,25 +27,33 @@ public final class HomeHeaderSurface {
     private static final WeakHashMap<View, Watch> watches = new WeakHashMap<>();
     private HomeHeaderSurface() {}
 
-    public static final int ORIGINAL = 0, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4;
-    public static final String[] STYLE_NAMES = {"Original", "Clear", "Floating capsule", "Soft gradient", "Editorial line"};
+    // Keep the persisted IDs 0–4 stable; append Solid to avoid migrating existing designs.
+    public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5;
+    public static final String[] STYLE_NAMES = {"Native", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid"};
+    public static final String[] COLOR_NAMES = {"Theme", "Black", "White", "Theme accent"};
 
     public static final class Design {
-        public final int style, opacity, inset, radius, spacing, verticalInset;
+        public final int style, opacity, inset, radius, spacing, verticalInset, colorChoice;
         public final boolean outline;
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline) {
             this(style, opacity, inset, radius, spacing, outline, 2);
         }
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline, int verticalInset) {
-            this.style = clamp(style, 0, 4); this.opacity = clamp(opacity, 0, 100);
+            this(style, opacity, inset, radius, spacing, outline, verticalInset, 0);
+        }
+        public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline, int verticalInset, int colorChoice) {
+            this.style = clamp(style, NATIVE, SOLID); this.opacity = clamp(opacity, 0, 100);
             this.inset = clamp(inset, 0, 20); this.radius = clamp(radius, 0, 32);
             this.spacing = clamp(spacing, 0, 12); this.outline = outline;
             this.verticalInset = clamp(verticalInset, 0, 6);
+            this.colorChoice = clamp(colorChoice, 0, COLOR_NAMES.length - 1);
         }
     }
     private static int clamp(int n, int lo, int hi) { return Math.max(lo, Math.min(hi, n)); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE); }
     public static Design defaults(int style) {
+        if (style == FLOATING) return new Design(style, 30, 8, 24, 0, true, 3);
+        if (style == SOLID) return new Design(style, 100, 0, 0, 0, false, 0);
         return new Design(style, style == EDITORIAL ? 75 : 35, 4, 24, 0, true);
     }
     public static Design load(Context c) {
@@ -53,12 +61,12 @@ public final class HomeHeaderSurface {
         int style = p.getInt("header_style", p.getBoolean(PREF, true) ? CLEAR : ORIGINAL);
         Design d = defaults(style);
         return new Design(style, p.getInt("header_opacity", d.opacity), p.getInt("header_inset", d.inset),
-                p.getInt("header_radius", d.radius), p.getInt("header_spacing", d.spacing), p.getBoolean("header_outline", d.outline), p.getInt("header_vertical_inset", d.verticalInset));
+                p.getInt("header_radius", d.radius), p.getInt("header_spacing", d.spacing), p.getBoolean("header_outline", d.outline), p.getInt("header_vertical_inset", d.verticalInset), p.getInt("header_color_choice", d.colorChoice));
     }
     public static void save(Context c, Design d) {
         prefs(c).edit().putInt("header_style", d.style).putInt("header_opacity", d.opacity)
                 .putInt("header_inset", d.inset).putInt("header_radius", d.radius).putInt("header_spacing", d.spacing)
-                .putInt("header_vertical_inset", d.verticalInset).putBoolean("header_outline", d.outline).putBoolean(PREF, d.style != ORIGINAL).apply();
+                .putInt("header_vertical_inset", d.verticalInset).putInt("header_color_choice", d.colorChoice).putBoolean("header_outline", d.outline).putBoolean(PREF, d.style != ORIGINAL).apply();
     }
     public static boolean enabled(Context context) { return load(context).style != ORIGINAL; }
     public static void setEnabled(Context context, boolean enabled) { save(context, defaults(enabled ? CLEAR : ORIGINAL)); }
@@ -69,33 +77,53 @@ public final class HomeHeaderSurface {
         return d.style == FLOATING ? Math.max(d.spacing, d.inset) : d.spacing;
     }
 
+    /** Choice only affects the drawn surface, never native labels, artwork or icons. */
+    public static int designColor(Design d, int surface, int accent) {
+        switch (d.colorChoice) {
+            case 1: return Color.BLACK;
+            case 2: return Color.WHITE;
+            case 3: return accent;
+            default: return d.style == EDITORIAL ? accent : surface;
+        }
+    }
+
     /** Same surface geometry in the editor and installed header. dp is pixels per design dp. */
     public static void drawDesign(Canvas c, Paint paint, float left, float top, float right, float bottom,
             float rowTop, float rowBottom, float dp, Design d, int surface, int accent) {
         if (d.style == CLEAR || d.style == ORIGINAL || right <= left || bottom <= top) return;
         float inset = Math.min(d.inset * dp, (right - left) / 4f);
         int alpha = Math.round(d.opacity * 255 / 100f);
+        int color = designColor(d, surface, accent);
         paint.setShader(null); paint.setStyle(Paint.Style.FILL);
-        if (d.style == FLOATING) {
+        if (d.style == SOLID) {
+            paint.setColor(color); paint.setAlpha(alpha);
+            c.drawRect(left, top, right, bottom, paint);
+        } else if (d.style == FLOATING) {
             float vertical = Math.min(d.verticalInset * dp, Math.max(0, (rowBottom - rowTop - 36 * dp) / 2));
             float t = Math.max(top, rowTop + vertical), b = Math.min(bottom, rowBottom - vertical);
             if (b <= t) return;
             RectF r = new RectF(left + inset, t, right - inset, b);
             float radius = Math.min(d.radius * dp, r.height() / 2);
-            paint.setColor(surface); paint.setAlpha(alpha);
+            paint.setColor(color); paint.setAlpha(alpha);
             c.drawRoundRect(r, radius, radius, paint);
             if (d.outline) {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp);
                 paint.setColor(accent); paint.setAlpha(Math.round(alpha * .75f));
-                c.drawRoundRect(r, radius, radius, paint); paint.setStyle(Paint.Style.FILL);
+                // Keep the stroke entirely inside the capsule, even with a zero side inset.
+                RectF stroke = new RectF(r);
+                stroke.inset(dp / 2f, dp / 2f);
+                float strokeRadius = Math.max(0f, radius - dp / 2f);
+                if (stroke.width() > 0 && stroke.height() > 0)
+                    c.drawRoundRect(stroke, strokeRadius, strokeRadius, paint);
+                paint.setStyle(Paint.Style.FILL);
             }
         } else if (d.style == GRADIENT) {
-            int tint = (surface & 0x00ffffff) | (alpha << 24);
+            int tint = (color & 0x00ffffff) | (alpha << 24);
             paint.setColor(Color.WHITE);
-            paint.setShader(new LinearGradient(left, top, left, bottom, tint, surface & 0x00ffffff, Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(left, top, left, bottom, tint, color & 0x00ffffff, Shader.TileMode.CLAMP));
             c.drawRect(left, top, right, bottom, paint); paint.setShader(null);
         } else if (d.style == EDITORIAL) {
-            paint.setColor(accent); paint.setAlpha(alpha);
+            paint.setColor(color); paint.setAlpha(alpha);
             float y = Math.max(top, rowBottom - 2 * dp);
             c.drawRoundRect(left + inset, y, right - inset, Math.min(bottom, y + dp), dp / 2, dp / 2, paint);
         }
