@@ -56,7 +56,16 @@ public class ThemeSettingsTest {
         application.deleteSharedPreferences("spicetify_patch_settings");
         application.deleteSharedPreferences("spicetify_theme");
         new File(application.getFilesDir(), "spicetify_background").delete();
+        ThemeBackground.clearPersonalImage(application);
         PatchSettings.initialize(application);
+    }
+
+    @Test public void personalBackgroundPickerIsAvailableWithoutExistingImage() {
+        try (var controller = appearance()) {
+            View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            assertNotNull(row(root, "Choose background image"));
+            assertNull(row(root, "Remove personal background"));
+        }
     }
 
     @Test public void parsesOpaqueAndTranslucentHex() {
