@@ -176,6 +176,13 @@ public final class HomeHeaderSurface {
     public static int effectiveSpacing(Design d) {
         return d.style == FLOATING || d.style == SOLID && d.inset > 0 ? Math.max(d.spacing, d.inset + 2) : d.spacing;
     }
+    /** Inner guard for drawn inset surfaces; keep thick outlines outside the scrolling chips. */
+    public static int contentSpacing(Design d) {
+        int spacing = effectiveSpacing(d);
+        if (d.style == FLOATING || (d.style == SOLID && d.inset > 0))
+            spacing = Math.max(spacing, d.inset + 2 + (d.outline ? (d.borderWidth + 1) / 2 : 0));
+        return spacing;
+    }
     public static int resolveColor(int choice, int custom, int theme, int accent) {
         switch (choice) { case 1: return Color.BLACK; case 2: return Color.WHITE; case 3: return accent; case 4: return custom; default: return theme; }
     }
@@ -310,6 +317,9 @@ public final class HomeHeaderSurface {
         private final int surface, accent;
         private WeakReference<View> paddedRow = new WeakReference<>(null);
         private int baseLeft, baseRight;
+        private android.graphics.Rect baseClip, appliedClip;
+        private int appliedLeft = -1, appliedRight = -1;
+        private boolean baseClipChildren, baseClipToPadding, changedGroupClip;
         private HeaderDrawable decoration;
         private ViewTreeObserver observer;
         Watch(View root) {
@@ -334,27 +344,47 @@ public final class HomeHeaderSurface {
                 observer.removeOnPreDrawListener(this);
             }
             observer = null;
-            header.clear(); paddedRow.clear(); decoration = null;
+            restoreRow(); header.clear(); decoration = null;
+        }
+        private void restoreRow() {
+            View old = paddedRow.get();
+            if (old != null) {
+                if (old.getPaddingLeft() == appliedLeft && old.getPaddingRight() == appliedRight)
+                    old.setPadding(baseLeft, old.getPaddingTop(), baseRight, old.getPaddingBottom());
+                if (appliedClip != null && appliedClip.equals(old.getClipBounds())) old.setClipBounds(baseClip);
+                if (changedGroupClip && old instanceof ViewGroup) {
+                    ViewGroup group = (ViewGroup) old;
+                    group.setClipChildren(baseClipChildren); group.setClipToPadding(baseClipToPadding);
+                }
+            }
+            paddedRow.clear(); appliedClip = null; appliedLeft = appliedRight = -1; changedGroupClip = false;
         }
         @Override public void onGlobalLayout() {
             View v = root.get();
             if (v == null) return;
             View found = findHeader(v, bar, filters, chips, feed);
-            if (found != header.get()) { decoration = null; }
+            if (found != header.get()) { restoreRow(); decoration = null; }
             header = new WeakReference<>(found);
             if (found != null) {
                 View row = found.findViewById(filters);
                 if (row != null && row.getParent() == found && design.style != ORIGINAL) {
                     if (row != paddedRow.get()) {
+                        restoreRow();
                         paddedRow = new WeakReference<>(row); baseLeft = row.getPaddingLeft(); baseRight = row.getPaddingRight();
+                        baseClip = row.getClipBounds();
+                        if (row instanceof ViewGroup) {
+                            ViewGroup group = (ViewGroup) row;
+                            baseClipChildren = group.getClipChildren(); baseClipToPadding = group.getClipToPadding();
+                        }
                         decoration = null;
                     }
-                    int extra = Math.round(effectiveSpacing(design) * row.getResources().getDisplayMetrics().density);
+                    int extra = Math.round(contentSpacing(design) * row.getResources().getDisplayMetrics().density);
                     int l = baseLeft + extra, r = baseRight + extra;
                     if (row instanceof ViewGroup && (design.style == FLOATING || design.style == SOLID && design.inset > 0)) {
                         ViewGroup group = (ViewGroup) row;
-                        group.setClipChildren(true); group.setClipToPadding(true);
+                        group.setClipChildren(true); group.setClipToPadding(true); changedGroupClip = true;
                     }
+                    appliedLeft = l; appliedRight = r;
                     if (row.getPaddingLeft() != l || row.getPaddingRight() != r)
                         row.setPadding(l, row.getPaddingTop(), r, row.getPaddingBottom());
                 }
@@ -368,6 +398,19 @@ public final class HomeHeaderSurface {
                 else if (design.style != ORIGINAL) {
                     View row = v.findViewById(filters);
                     if (row == null || row.getParent() != v) return true;
+                    if (design.style == FLOATING || (design.style == SOLID && design.inset > 0)) {
+                        float dp = row.getResources().getDisplayMetrics().density;
+                        int guard = Math.round(Math.min(contentSpacing(design) * dp, v.getWidth()/4f));
+                        int left = Math.max(0, guard - row.getLeft());
+                        int right = Math.min(row.getWidth(), v.getWidth() - guard - row.getLeft());
+                        if (right > left && row.getHeight() > 0) {
+                            android.graphics.Rect clip = new android.graphics.Rect(left,0,right,row.getHeight());
+                            if (baseClip == null || clip.intersect(baseClip)) {
+                                if (!clip.equals(row.getClipBounds())) row.setClipBounds(clip);
+                                appliedClip = clip;
+                            }
+                        }
+                    }
                     if (decoration == null || decoration.row.get() != row)
                         decoration = new HeaderDrawable(row, design, surface, accent, v.getResources().getDisplayMetrics().density);
                     if (v.getBackground() != decoration) {
