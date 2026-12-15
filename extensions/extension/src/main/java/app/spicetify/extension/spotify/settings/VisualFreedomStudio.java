@@ -64,6 +64,7 @@ final class VisualFreedomStudio {
         int generation;
         Runnable pending;
         Button compare;
+        boolean enlarged;
 
         Editor(SpicetifySettingsScreen activity, boolean headerOnly) {
             this.activity = activity; this.headerOnly = headerOnly;
@@ -81,36 +82,47 @@ final class VisualFreedomStudio {
             Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
             dialog.setOwnerActivity(activity.hostActivity());
             LinearLayout body = SpotifyStyle.column(activity);
-            body.setPadding(SpotifyStyle.dp(activity, 12), 0, SpotifyStyle.dp(activity, 12), 0);
+            body.setPadding(SpotifyStyle.dp(activity, 12), SpotifyStyle.dp(activity, 8), SpotifyStyle.dp(activity, 12), 0);
+            // screen() owns the outer insets; keep the editor padding on its inner column.
+            LinearLayout outer = SpotifyStyle.column(activity);
+            outer.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
             // One bounded scroll region; the preview and footer are siblings, not nested scrolls.
             body.addView(preview, new LinearLayout.LayoutParams(-1, 0, headerOnly ? 0.85f : 1f));
             LinearLayout actions = new LinearLayout(activity);
             actions.setOrientation(LinearLayout.HORIZONTAL);
             compare = compactButton("Before / after", false);
             compare.setOnClickListener(v -> { before = !before; updateCompare(); render(); });
-            actions.addView(compare, new LinearLayout.LayoutParams(0, -2, 1));
+            addAction(actions, compare, false);
             Button reset = compactButton(headerOnly ? "Reset style" : "Reset", false);
-            actions.addView(reset, new LinearLayout.LayoutParams(0, -2, 1));
+            addAction(actions, reset, true);
             Button expand = compactButton("Enlarge", false);
-            actions.addView(expand, new LinearLayout.LayoutParams(0, -2, 1));
-            body.addView(actions);
+            if (!headerOnly) addAction(actions, expand, true);
+            body.addView(actions, actionRowParams());
             if (headerOnly) {
                 Button detail = compactButton("Show full Home", false);
                 detail.setOnClickListener(v -> {
                     preview.headerDetail = !preview.headerDetail;
                     detail.setText(preview.headerDetail ? "Show full Home" : "Show header detail");
+                    sizePreview();
                     preview.invalidate();
                 });
-                body.addView(detail);
+                LinearLayout second = new LinearLayout(activity);
+                second.setOrientation(LinearLayout.HORIZONTAL);
+                addAction(second, expand, false);
+                addAction(second, detail, true);
+                body.addView(second, actionRowParams());
             }
             ScrollView scroll = new ScrollView(activity);
             scroll.setFillViewport(false);
+            scroll.setClipToPadding(false);
+            scroll.setPadding(0, SpotifyStyle.dp(activity, 8), 0, SpotifyStyle.dp(activity, 12));
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
             body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1.2f));
             expand.setOnClickListener(v -> {
-                boolean enlarged = scroll.getVisibility() == View.VISIBLE;
+                enlarged = scroll.getVisibility() == View.VISIBLE;
                 scroll.setVisibility(enlarged ? View.GONE : View.VISIBLE);
                 expand.setText(enlarged ? "Controls" : "Enlarge");
+                sizePreview();
             });
             reset.setOnClickListener(v -> {
                 if (headerOnly) draftHeader = HomeHeaderSurface.defaults(draftHeader.style);
@@ -124,7 +136,12 @@ final class VisualFreedomStudio {
             footer.setBackgroundColor(SpotifyStyle.elevated());
             Button cancel = compactButton("Cancel", false);
             cancel.setOnClickListener(v -> dialog.cancel());
-            footer.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout footerInner = new LinearLayout(activity);
+            footerInner.setOrientation(LinearLayout.HORIZONTAL);
+            int gap = SpotifyStyle.dp(activity, 12);
+            footerInner.setPadding(gap, SpotifyStyle.dp(activity, 6), gap, SpotifyStyle.dp(activity, 8));
+            footer.addView(footerInner, new LinearLayout.LayoutParams(-1, -2));
+            addAction(footerInner, cancel, false);
             Button apply = compactButton("Apply", true);
             apply.setOnClickListener(v -> {
                 if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return; }
@@ -134,10 +151,11 @@ final class VisualFreedomStudio {
                 activity.refresh();
                 dialog.dismiss();
             });
-            footer.addView(apply, new LinearLayout.LayoutParams(0, -2, 1));
-            dialog.setContentView(SpotifyStyle.screen(dialog, headerOnly ? "Home Header Studio" : "Live Studio", body, footer, false));
+            addAction(footerInner, apply, true);
+            dialog.setContentView(SpotifyStyle.screen(dialog, headerOnly ? "Home Header Studio" : "Live Studio", outer, footer, false));
             dialog.setOnDismissListener(ignored -> close());
             dialog.show();
+            sizePreview();
             if (dialog.getWindow() != null) dialog.getWindow().setLayout(
                     WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
             worker.execute(() -> {
@@ -154,12 +172,36 @@ final class VisualFreedomStudio {
             });
         }
 
+        void sizePreview() {
+            if (!headerOnly) return;
+            android.util.DisplayMetrics m = activity.getResources().getDisplayMetrics();
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) preview.getLayoutParams();
+            if (preview.headerDetail && !enlarged) {
+                float width = Math.max(1, m.widthPixels - SpotifyStyle.dp(activity, 24));
+                lp.height = Math.round(Math.min(width * 160f / (m.widthPixels / m.density) , m.heightPixels * .24f));
+                lp.weight = 0;
+            } else { lp.height = 0; lp.weight = .85f; }
+            preview.setLayoutParams(lp);
+        }
+        LinearLayout.LayoutParams actionRowParams() {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = SpotifyStyle.dp(activity, 6);
+            return lp;
+        }
+        void addAction(LinearLayout row, Button button, boolean gap) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (gap) lp.setMarginStart(SpotifyStyle.dp(activity, 6));
+            row.addView(button, lp);
+        }
         Button compactButton(String label, boolean primary) {
             Button button = new Button(activity);
             button.setText(label);
             SpotifyStyle.style(button, primary);
             int pad = SpotifyStyle.dp(activity, 6);
-            button.setPadding(pad, 0, pad, 0);
+            button.setPadding(pad, SpotifyStyle.dp(activity, 4), pad, SpotifyStyle.dp(activity, 4));
+            button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+            button.setMaxLines(2);
+            button.setGravity(Gravity.CENTER);
             return button;
         }
 
@@ -201,7 +243,7 @@ final class VisualFreedomStudio {
             }
             controls.addView(styles);
             Button manage = compactButton("Manage presets (" + presets.size() + ")",false);
-            controls.addView(manage); manage.setOnClickListener(v->managePresets());
+            controls.addView(manage, actionRowParams()); manage.setOnClickListener(v->managePresets());
             styles.setOnCheckedChangeListener((g, id) -> {
                 View v = g.findViewById(id); if (v == null) return;
                 int index = g.indexOfChild(v) + CLEAR; if (index < CLEAR || index > SOLID) return;
@@ -231,7 +273,7 @@ final class VisualFreedomStudio {
                     controls.addView(SpotifyStyle.body(activity,"Theme at the end follows the start color; choose Custom HEX for a separate color."));
                     headerSlider("End opacity",0,100,draftHeader.endOpacity,"%",END_OPACITY);
                     Button direction = compactButton("Direction: " + DIRECTIONS[draftHeader.direction],false);
-                    controls.addView(direction);
+                    controls.addView(direction, actionRowParams());
                     direction.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle("Gradient direction")
                             .setSingleChoiceItems(DIRECTIONS,draftHeader.direction,(dialog,which)->{
                                 draftHeader = draftHeader.with(DIRECTION,which); direction.setText("Direction: "+DIRECTIONS[which]); dialog.dismiss(); edited();
@@ -302,11 +344,21 @@ final class VisualFreedomStudio {
 
         void headerColorControl(String title, int choiceField, int customField, int choice, int custom) {
             Button button = compactButton(title + ": " + (choice == 4 ? hexColor(custom) : COLOR_NAMES[choice]),false);
-            controls.addView(button,new LinearLayout.LayoutParams(-1,-2));
+            int theme = SpotifyStyle.surface(), accent = SpotifyStyle.accent();
+            int base = choiceField == END_CHOICE ? HomeHeaderSurface.designColor(draftHeader,theme,accent)
+                    : choiceField == COLOR_CHOICE && draftHeader.style == EDITORIAL ? accent : theme;
+            int shown = HomeHeaderSurface.resolveColor(choice,custom,base,accent);
+            android.graphics.drawable.GradientDrawable swatch = new android.graphics.drawable.GradientDrawable();
+            swatch.setColor(shown); swatch.setCornerRadius(SpotifyStyle.dp(activity,6));
+            swatch.setStroke(SpotifyStyle.dp(activity,1),0xffaaaaaa);
+            swatch.setBounds(0,0,SpotifyStyle.dp(activity,24),SpotifyStyle.dp(activity,24));
+            button.setCompoundDrawablesRelative(swatch,null,null,null);
+            button.setCompoundDrawablePadding(SpotifyStyle.dp(activity,8));
+            controls.addView(button,actionRowParams());
             button.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle(title)
                     .setSingleChoiceItems(COLOR_NAMES,choice,(dialog,which)->{
                         dialog.dismiss();
-                        if (which == 4) showColorPicker(title,choiceField,customField,custom);
+                        if (which == 4) showColorPicker(title,choiceField,customField,choice == 4 ? custom : shown);
                         else { draftHeader = draftHeader.with(choiceField,which); buildControls(); edited(); }
                     }).setNegativeButton("Cancel",null).show());
         }
@@ -314,19 +366,46 @@ final class VisualFreedomStudio {
         void showColorPicker(String title, int choiceField, int customField, int initial) {
             LinearLayout panel = SpotifyStyle.column(activity);
             int padding=SpotifyStyle.dp(activity,16); panel.setPadding(padding,padding,padding,padding);
-            View swatch = new View(activity); panel.addView(swatch,new LinearLayout.LayoutParams(-1,SpotifyStyle.dp(activity,40)));
-            EditText hex = new EditText(activity); SpotifyStyle.style(hex); hex.setSingleLine(true); hex.setText(hexColor(initial)); panel.addView(hex);
-            int[] rgb = {Color.red(initial),Color.green(initial),Color.blue(initial)};
-            SeekBar[] channels = new SeekBar[3]; boolean[] syncing={false};
-            String[] names={"Red","Green","Blue"};
-            Runnable update = () -> { int color=Color.rgb(rgb[0],rgb[1],rgb[2]); swatch.setBackgroundColor(color); };
-            for (int i=0;i<3;i++) {
-                final int channel=i; panel.addView(SpotifyStyle.body(activity,names[i]));
-                SeekBar seek=new SeekBar(activity); channels[i]=seek; seek.setMax(255); seek.setProgress(rgb[i]); seek.setContentDescription(names[i]); panel.addView(seek);
+            View swatch = new View(activity); panel.addView(swatch,new LinearLayout.LayoutParams(-1,SpotifyStyle.dp(activity,48)));
+            EditText hex = new EditText(activity); SpotifyStyle.style(hex); hex.setSingleLine(true); hex.setText(hexColor(initial));
+            hex.setContentDescription("Hex color"); panel.addView(hex, actionRowParams());
+            int[] color = {initial | 0xff000000};
+            float[] hsl = ColorMath.toHsl(color[0]);
+            SeekBar[] channels = new SeekBar[6]; TextView[] labels = new TextView[6];
+            boolean[] syncing={false};
+            String[] names={"Hue","Saturation","Lightness","Red","Green","Blue"};
+            int[] maxima={359,100,100,255,255,255};
+            LinearLayout perceptual = SpotifyStyle.column(activity), rgb = SpotifyStyle.column(activity);
+            panel.addView(SpotifyStyle.body(activity,"Lightness adjusts black to white; opacity remains a separate surface control."));
+            panel.addView(perceptual);
+            Button toggle = compactButton("Show RGB controls",false); panel.addView(toggle,actionRowParams());
+            panel.addView(rgb); rgb.setVisibility(View.GONE);
+            toggle.setOnClickListener(v->{boolean show=rgb.getVisibility()!=View.VISIBLE; rgb.setVisibility(show?View.VISIBLE:View.GONE); toggle.setText(show?"Hide RGB controls":"Show RGB controls");});
+            Runnable refresh = () -> {
+                int[] values={Math.round(hsl[0])%360,Math.round(hsl[1]*100),Math.round(hsl[2]*100),Color.red(color[0]),Color.green(color[0]),Color.blue(color[0])};
+                swatch.setBackgroundColor(color[0]);
+                for(int i=0;i<6;i++) {
+                    channels[i].setProgress(values[i]);
+                    labels[i].setText(names[i]+": "+values[i]+(i==0?"°":i<3?"%":""));
+                }
+                channels[0].setProgressTintList(ColorStateList.valueOf(ColorMath.fromHsl(hsl[0],1,.5f)));
+                channels[1].setProgressTintList(ColorStateList.valueOf(ColorMath.fromHsl(hsl[0],hsl[1],.5f)));
+                channels[2].setProgressTintList(ColorStateList.valueOf(color[0]));
+            };
+            for(int i=0;i<6;i++) {
+                final int channel=i; LinearLayout section=i<3?perceptual:rgb;
+                labels[i]=SpotifyStyle.body(activity,names[i]); section.addView(labels[i]);
+                SeekBar seek=new SeekBar(activity); channels[i]=seek; seek.setMax(maxima[i]); seek.setContentDescription(names[i]);
+                section.addView(seek,new LinearLayout.LayoutParams(-1,SpotifyStyle.dp(activity,40)));
                 seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                     @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){
-                        if(!fromUser||syncing[0])return; rgb[channel]=value; syncing[0]=true;
-                        hex.setText(hexColor(Color.rgb(rgb[0],rgb[1],rgb[2]))); syncing[0]=false; update.run();
+                        if(!fromUser||syncing[0])return;
+                        if(channel<3){hsl[channel]=channel==0?value:value/100f; color[0]=ColorMath.fromHsl(hsl[0],hsl[1],hsl[2]);}
+                        else {
+                            int[] v={Color.red(color[0]),Color.green(color[0]),Color.blue(color[0])}; v[channel-3]=value;
+                            color[0]=Color.rgb(v[0],v[1],v[2]); ColorMath.syncHsl(color[0],hsl);
+                        }
+                        syncing[0]=true; hex.setText(hexColor(color[0])); hex.setError(null); refresh.run(); syncing[0]=false;
                     }
                     @Override public void onStartTrackingTouch(SeekBar b){}
                     @Override public void onStopTrackingTouch(SeekBar b){}
@@ -336,20 +415,19 @@ final class VisualFreedomStudio {
                 @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
                 @Override public void onTextChanged(CharSequence s,int start,int before,int count){
                     if(syncing[0]||!s.toString().matches("#?[0-9a-fA-F]{6}"))return;
-                    String raw=s.toString(); int color=Color.parseColor(raw.startsWith("#")?raw:"#"+raw);
-                    rgb[0]=Color.red(color); rgb[1]=Color.green(color); rgb[2]=Color.blue(color);
-                    for(int i=0;i<3;i++)channels[i].setProgress(rgb[i]); update.run();
+                    String raw=s.toString(); color[0]=Color.parseColor(raw.startsWith("#")?raw:"#"+raw);
+                    ColorMath.syncHsl(color[0],hsl); syncing[0]=true; refresh.run(); syncing[0]=false; hex.setError(null);
                 }
                 @Override public void afterTextChanged(android.text.Editable e){}
-            }); update.run();
+            }); refresh.run();
             ScrollView scroll = new ScrollView(activity); scroll.addView(panel);
             AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
                     .setNegativeButton("Cancel",null).setPositiveButton("Use color",null).create();
             dialog.show(); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 String raw=hex.getText().toString().trim();
                 if(!raw.matches("#?[0-9a-fA-F]{6}")){hex.setError("Enter six hexadecimal digits");return;}
-                int color=Color.parseColor(raw.startsWith("#")?raw:"#"+raw);
-                draftHeader=draftHeader.with(choiceField,4).with(customField,color); dialog.dismiss(); buildControls(); edited();
+                int selected=Color.parseColor(raw.startsWith("#")?raw:"#"+raw);
+                draftHeader=draftHeader.with(choiceField,4).with(customField,selected); dialog.dismiss(); buildControls(); edited();
             });
         }
 
@@ -473,7 +551,7 @@ final class VisualFreedomStudio {
                 HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
                 text(c, "10:18", 16, 24, 14, Color.WHITE, true);
                 text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
-                float pad = HomeHeaderSurface.effectiveSpacing(hd);
+                float pad = HomeHeaderSurface.contentSpacing(hd);
                 c.save(); c.clipRect(pad, status, logicalWidth - pad, headerBottom); c.translate(pad, 0);
                 rect(c, 16, status + 8, 48, status + 40, accent, 100, 16);
                 String[] chips = {"Tudo", "Random", "Música", "Podcasts"};

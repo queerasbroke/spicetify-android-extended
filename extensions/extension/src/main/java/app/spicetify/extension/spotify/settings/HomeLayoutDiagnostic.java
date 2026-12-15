@@ -61,7 +61,7 @@ final class HomeLayoutDiagnostic {
         out.append("Header preferences: style=").append(HomeHeaderSurface.STYLE_NAMES[h.style])
                 .append(" opacity=").append(h.opacity).append(" sideInset=").append(h.inset)
                 .append(" verticalInset=").append(h.verticalInset).append(" spacing=").append(h.spacing)
-                .append(" effectiveSpacing=").append(HomeHeaderSurface.effectiveSpacing(h))
+                .append(" effectiveSpacing=").append(HomeHeaderSurface.contentSpacing(h))
                 .append(" color=").append(HomeHeaderSurface.COLOR_NAMES[h.colorChoice])
                 .append(" customColor=").append(hex(h.customColor)).append(" outline=").append(h.outline)
                 .append(" borderOpacity=").append(h.borderOpacity).append(" borderWidthHalfDp=").append(h.borderWidth)
