@@ -52,7 +52,7 @@ final class HomeLayoutDiagnostic {
         float density = activity.getResources().getDisplayMetrics().density;
         int top = Math.min(decor.getHeight(), Math.round(420 * density));
         HomeHeaderSurface.Design h = HomeHeaderSurface.load(activity);
-        StringBuilder out = new StringBuilder("Spicetify Home layout diagnostic v2\n");
+        StringBuilder out = new StringBuilder("Spicetify Home layout diagnostic v3\n");
         out.append("Activity: ").append(activity.getClass().getName()).append('\n');
         out.append("Window: ").append(decor.getWidth()).append('x').append(decor.getHeight())
                 .append(" density=").append(density).append(" statusColor=").append(hex(activity.getWindow().getStatusBarColor())).append('\n');
@@ -61,7 +61,7 @@ final class HomeLayoutDiagnostic {
         out.append("Header preferences: style=").append(HomeHeaderSurface.STYLE_NAMES[h.style])
                 .append(" opacity=").append(h.opacity).append(" sideInset=").append(h.inset)
                 .append(" verticalInset=").append(h.verticalInset).append(" spacing=").append(h.spacing)
-                .append(" effectiveSpacing=").append(HomeHeaderSurface.contentSpacing(h))
+                .append(" automaticRowInsetDp=").append(HomeHeaderSurface.contentSpacing(h))
                 .append(" color=").append(HomeHeaderSurface.COLOR_NAMES[h.colorChoice])
                 .append(" customColor=").append(hex(h.customColor)).append(" outline=").append(h.outline)
                 .append(" borderOpacity=").append(h.borderOpacity).append(" borderWidthHalfDp=").append(h.borderWidth)
@@ -88,7 +88,9 @@ final class HomeLayoutDiagnostic {
             out.append(depth).append(' ').append(id == null ? "-" : id).append(' ').append(type)
                     .append(" rect=").append(r.toShortString()).append(" bg=").append(describe(bg))
                     .append(" fg=").append(describe(fg)).append(" z=").append(view.getZ())
-                    .append(" alpha=").append(view.getAlpha()).append(" padding=")
+                    .append(" alpha=").append(view.getAlpha()).append(" scale=").append(view.getScaleX()).append(',').append(view.getScaleY())
+                    .append(" measuredWidth=").append(view.getMeasuredWidth()).append(" layoutWidth=").append(view.getLayoutParams()==null?0:view.getLayoutParams().width)
+                    .append(" translationX=").append(view.getTranslationX()).append(" padding=")
                     .append(view.getPaddingLeft()).append(',').append(view.getPaddingTop()).append(',')
                     .append(view.getPaddingRight()).append(',').append(view.getPaddingBottom()).append('\n');
         }

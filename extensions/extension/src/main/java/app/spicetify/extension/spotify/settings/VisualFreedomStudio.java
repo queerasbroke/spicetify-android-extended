@@ -114,7 +114,7 @@ final class VisualFreedomStudio {
             }
             ScrollView scroll = new ScrollView(activity);
             scroll.setFillViewport(false);
-            scroll.setClipToPadding(false);
+            scroll.setClipToPadding(true);
             scroll.setPadding(0, SpotifyStyle.dp(activity, 8), 0, SpotifyStyle.dp(activity, 12));
             scroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
             body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1.2f));
@@ -254,18 +254,14 @@ final class VisualFreedomStudio {
             if (style != CLEAR) {
                 headerColorControl(style == GRADIENT ? "Start color" : "Surface color", COLOR_CHOICE, CUSTOM_COLOR, draftHeader.colorChoice, draftHeader.customColor);
                 headerSlider(style == GRADIENT ? "Start opacity" : "Surface opacity", 0, 100, draftHeader.opacity, "%", OPACITY);
-                if (style == FLOATING || style == SOLID || style == EDITORIAL) {
-                    headerSlider("Surface side inset", 0, 20, draftHeader.inset, " dp", INSET);
-                    headerSlider(style == EDITORIAL ? "Line bottom inset" : "Surface vertical inset", 0, 6, draftHeader.verticalInset, " dp", VERTICAL);
-                }
                 if (style == FLOATING || style == SOLID) {
-                    headerSlider("Corner radius", 0, 32, draftHeader.radius, " dp", RADIUS);
+                    if (style == FLOATING) headerSlider("Corner radius", 0, 22, Math.min(draftHeader.radius,22), " dp", RADIUS);
                     SpotifyStyle.toggleRow(controls, "Outline", "Independent from the surface fill.", draftHeader.outline,
                             (button, checked) -> { draftHeader = draftHeader.with(OUTLINE,checked?1:0); buildControls(); edited(); });
                     if (draftHeader.outline) {
                         headerColorControl("Outline color", BORDER_CHOICE, BORDER_COLOR, draftHeader.borderChoice,draftHeader.borderColor);
                         headerSlider("Outline opacity",0,100,draftHeader.borderOpacity,"%",BORDER_OPACITY);
-                        headerSlider("Outline thickness",0,8,draftHeader.borderWidth," dp",BORDER_WIDTH);
+                        headerSlider("Outline thickness",0,4,Math.min(draftHeader.borderWidth,4)," dp",BORDER_WIDTH);
                     }
                 }
                 if (style == GRADIENT) {
@@ -280,10 +276,11 @@ final class VisualFreedomStudio {
                             }).setNegativeButton("Cancel",null).show());
                     headerSlider("Transition midpoint",5,95,draftHeader.midpoint,"%",MIDPOINT);
                 }
-                if (style == EDITORIAL) headerSlider("Line thickness",1,8,draftHeader.lineWidth," dp",LINE_WIDTH);
+                if (style == EDITORIAL) headerSlider("Line thickness",1,4,Math.min(draftHeader.lineWidth,4)," dp",LINE_WIDTH);
             }
-            headerSlider("Filter row side padding",0,12,draftHeader.spacing," dp",SPACING);
-            if (style == FLOATING || style == SOLID) controls.addView(SpotifyStyle.body(activity,"Inset surfaces reserve extra room for the filter row. Scroll horizontally to reach more filters."));
+            controls.addView(SpotifyStyle.body(activity,style == EDITORIAL
+                    ? "Line aligned with the Home cards, below the filters."
+                    : "Automatic filter spacing. Scroll horizontally if more filters are available."));
             controls.addView(SpotifyStyle.body(activity,"Sample of the Home header, not a screenshot. Apply saves style edits and preset changes; Cancel discards them. Load a preset and save under a new name to duplicate it. Restart to see the real layout."));
         }
 
@@ -551,11 +548,14 @@ final class VisualFreedomStudio {
                 HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
                 text(c, "10:18", 16, 24, 14, Color.WHITE, true);
                 text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
-                float pad = HomeHeaderSurface.contentSpacing(hd);
-                c.save(); c.clipRect(pad, status, logicalWidth - pad, headerBottom); c.translate(pad, 0);
+                HomeHeaderSurface.RowGeometry geometry=HomeHeaderSurface.rowGeometry(Math.round(logicalWidth),1f,
+                        getResources().getConfiguration().fontScale,hd);
+                float pad=geometry.inset;
+                c.save(); c.clipRect(pad,status,logicalWidth-pad,headerBottom);
+                c.translate(pad,status+row/2f); c.scale(geometry.scale,geometry.scale); c.translate(0,-status-row/2f);
                 rect(c, 16, status + 8, 48, status + 40, accent, 100, 16);
                 String[] chips = {"Tudo", "Random", "Música", "Podcasts"};
-                // Approximate the native measured chips (60/80/73/84 dp) and retain horizontal clipping.
+                // Representative native chip widths; use the same fit transform as the real row.
                 float[] referenceWidths = {60f, 80f, 73f, 84f};
                 float x = 60;
                 for (int i = 0; i < chips.length; i++) {
