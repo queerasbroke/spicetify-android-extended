@@ -173,15 +173,29 @@ public final class HomeHeaderSurface {
     public static boolean enabled(Context context) { return true; }
     public static void setEnabled(Context context, boolean enabled) { if (!enabled) save(context, defaults(CLEAR)); }
 
-    public static int effectiveSpacing(Design d) {
-        return d.style == FLOATING || d.style == SOLID && d.inset > 0 ? Math.max(d.spacing, d.inset + 2) : d.spacing;
-    }
-    /** Inner guard for drawn inset surfaces; keep thick outlines outside the scrolling chips. */
+    // Retain persisted geometry fields for old imports/rollback; the layout owns placement now.
+    public static final int CAPSULE_INSET_DP = 8, CAPSULE_VERTICAL_DP = 2, EDITORIAL_INSET_DP = 16;
+    public static int effectiveSpacing(Design d) { return contentSpacing(d); }
     public static int contentSpacing(Design d) {
-        int spacing = effectiveSpacing(d);
-        if (d.style == FLOATING || (d.style == SOLID && d.inset > 0))
-            spacing = Math.max(spacing, d.inset + 2 + (d.outline ? (d.borderWidth + 1) / 2 : 0));
-        return spacing;
+        if (d.style == FLOATING) return CAPSULE_INSET_DP + 4 + (d.outline && d.borderOpacity > 0 ? (Math.min(d.borderWidth,4)+1)/2 : 0);
+        return 4;
+    }
+    public static final class RowGeometry {
+        public final int inset, viewportWidth, layoutWidth;
+        public final float scale;
+        RowGeometry(int inset, int viewportWidth, int layoutWidth) {
+            this.inset=inset; this.viewportWidth=viewportWidth; this.layoutWidth=layoutWidth;
+            scale=viewportWidth/(float)layoutWidth;
+        }
+    }
+    /** Fit a modestly wider native row into a safe viewport; never compress beyond 12%. */
+    public static RowGeometry rowGeometry(int width, float dp, float fontScale, Design d) {
+        int safeWidth=Math.max(1,width);
+        int guard=Math.min(Math.round(contentSpacing(d)*dp),Math.max(0,(safeWidth-1)/4));
+        int viewport=Math.max(1,safeWidth-2*guard);
+        // Larger accessibility text remains unscaled and can scroll naturally.
+        int logical=fontScale>1.15f ? viewport : Math.max(viewport,Math.min(Math.round(400*dp),(int)Math.floor(viewport/.88f)));
+        return new RowGeometry(guard,viewport,logical);
     }
     public static int resolveColor(int choice, int custom, int theme, int accent) {
         switch (choice) { case 1: return Color.BLACK; case 2: return Color.WHITE; case 3: return accent; case 4: return custom; default: return theme; }
@@ -195,7 +209,7 @@ public final class HomeHeaderSurface {
         radius = Math.min(radius, Math.min(r.width(),r.height()) / 2f);
         paint.setColor(tint(color,d.opacity)); c.drawRoundRect(r,radius,radius,paint);
         if (d.outline && d.borderWidth > 0 && d.borderOpacity > 0) {
-            float width = d.borderWidth * dp / 2f;
+            float width = Math.min(d.borderWidth, 4) * dp / 2f;
             RectF stroke = new RectF(r); stroke.inset(width/2,width/2);
             if (stroke.width() > 0 && stroke.height() > 0) {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(width);
@@ -205,16 +219,24 @@ public final class HomeHeaderSurface {
             }
         }
     }
+    static RectF editorialBounds(float left,float right,float rowTop,float rowBottom,float dp,Design d) {
+        float inset=Math.min(EDITORIAL_INSET_DP*dp,(right-left)/4f);
+        float thickness=Math.min(d.lineWidth,4)*dp/2f;
+        return new RectF(left+inset,Math.max(rowTop,rowBottom-thickness),right-inset,rowBottom);
+    }
     public static void drawDesign(Canvas c, Paint paint, float left, float top, float right, float bottom,
             float rowTop, float rowBottom, float dp, Design d, int surface, int accent) {
         if (d.style == CLEAR || right <= left || bottom <= top) return;
-        float inset = Math.min(d.inset * dp, (right-left)/4f);
+        float inset = Math.min(CAPSULE_INSET_DP * dp, (right-left)/4f);
         int color = designColor(d,surface,accent);
         paint.setShader(null); paint.setStyle(Paint.Style.FILL);
         if (d.style == SOLID || d.style == FLOATING) {
-            float t = d.style == SOLID ? top : rowTop, b = d.style == SOLID ? bottom : rowBottom;
-            float vertical = Math.min(d.verticalInset*dp,Math.max(0,(b-t-36*dp)/2));
-            rounded(c,paint,new RectF(left+inset,Math.max(top,t+vertical),right-inset,Math.min(bottom,b-vertical)),d.radius*dp,dp,d,color,surface,accent);
+            if (d.style == SOLID) {
+                rounded(c,paint,new RectF(left,top,right,bottom),0,dp,d,color,surface,accent);
+            } else {
+                float vertical=Math.min(CAPSULE_VERTICAL_DP*dp,Math.max(0,(rowBottom-rowTop-36*dp)/2));
+                rounded(c,paint,new RectF(left+inset,Math.max(top,rowTop+vertical),right-inset,Math.min(bottom,rowBottom-vertical)),Math.min(d.radius,22)*dp,dp,d,color,surface,accent);
+            }
         } else if (d.style == GRADIENT) {
             float x0=left,y0=top,x1=left,y1=bottom;
             switch (d.direction) { case 1: y0=bottom; y1=top; break; case 2: x1=right; y1=top; break;
@@ -228,11 +250,9 @@ public final class HomeHeaderSurface {
             paint.setShader(new LinearGradient(x0,y0,x1,y1,new int[]{startTint,middle,endTint},new float[]{0,d.midpoint/100f,1},Shader.TileMode.CLAMP));
             c.drawRect(left,top,right,bottom,paint); paint.setShader(null);
         } else if (d.style == EDITORIAL) {
-            float width=d.lineWidth*dp/2f;
-            float b=Math.min(bottom,rowBottom)-d.verticalInset*dp;
-            float t=Math.max(top,b-width);
+            RectF line=editorialBounds(left,right,Math.max(top,rowTop),Math.min(bottom,rowBottom),dp,d);
             paint.setColor(tint(color,d.opacity));
-            if (b>t) c.drawRoundRect(left+inset,t,right-inset,b,width/2,width/2,paint);
+            if (line.height()>0 && line.width()>0) c.drawRoundRect(line,line.height()/2,line.height()/2,paint);
         }
     }
 
@@ -315,11 +335,10 @@ public final class HomeHeaderSurface {
         private final int bar, filters, chips, feed, gradient;
         private final Design design;
         private final int surface, accent;
-        private WeakReference<View> paddedRow = new WeakReference<>(null);
-        private int baseLeft, baseRight;
-        private android.graphics.Rect baseClip, appliedClip;
-        private int appliedLeft = -1, appliedRight = -1;
-        private boolean baseClipChildren, baseClipToPadding, changedGroupClip;
+        private WeakReference<View> fittedRow = new WeakReference<>(null);
+        private int baseWidth, appliedWidth;
+        private float baseScaleX, baseScaleY, baseTranslationX, basePivotX, basePivotY;
+        private boolean baseClipChildren;
         private HeaderDrawable decoration;
         private ViewTreeObserver observer;
         Watch(View root) {
@@ -347,70 +366,62 @@ public final class HomeHeaderSurface {
             restoreRow(); header.clear(); decoration = null;
         }
         private void restoreRow() {
-            View old = paddedRow.get();
+            View old=fittedRow.get();
             if (old != null) {
-                if (old.getPaddingLeft() == appliedLeft && old.getPaddingRight() == appliedRight)
-                    old.setPadding(baseLeft, old.getPaddingTop(), baseRight, old.getPaddingBottom());
-                if (appliedClip != null && appliedClip.equals(old.getClipBounds())) old.setClipBounds(baseClip);
-                if (changedGroupClip && old instanceof ViewGroup) {
-                    ViewGroup group = (ViewGroup) old;
-                    group.setClipChildren(baseClipChildren); group.setClipToPadding(baseClipToPadding);
-                }
+                ViewGroup.LayoutParams lp=old.getLayoutParams();
+                if (lp!=null && lp.width==appliedWidth) { lp.width=baseWidth; old.setLayoutParams(lp); }
+                old.setScaleX(baseScaleX); old.setScaleY(baseScaleY); old.setTranslationX(baseTranslationX);
+                old.setPivotX(basePivotX); old.setPivotY(basePivotY);
+                if (old instanceof ViewGroup) ((ViewGroup)old).setClipChildren(baseClipChildren);
             }
-            paddedRow.clear(); appliedClip = null; appliedLeft = appliedRight = -1; changedGroupClip = false;
+            fittedRow.clear(); appliedWidth=0;
+        }
+        private RowGeometry geometry(View barView,View row) {
+            return rowGeometry(barView.getWidth(),row.getResources().getDisplayMetrics().density,
+                    row.getResources().getConfiguration().fontScale,design);
         }
         @Override public void onGlobalLayout() {
-            View v = root.get();
-            if (v == null) return;
-            View found = findHeader(v, bar, filters, chips, feed);
-            if (found != header.get()) { restoreRow(); decoration = null; }
-            header = new WeakReference<>(found);
-            if (found != null) {
-                View row = found.findViewById(filters);
-                if (row != null && row.getParent() == found && design.style != ORIGINAL) {
-                    if (row != paddedRow.get()) {
-                        restoreRow();
-                        paddedRow = new WeakReference<>(row); baseLeft = row.getPaddingLeft(); baseRight = row.getPaddingRight();
-                        baseClip = row.getClipBounds();
-                        if (row instanceof ViewGroup) {
-                            ViewGroup group = (ViewGroup) row;
-                            baseClipChildren = group.getClipChildren(); baseClipToPadding = group.getClipToPadding();
-                        }
-                        decoration = null;
-                    }
-                    int extra = Math.round(contentSpacing(design) * row.getResources().getDisplayMetrics().density);
-                    int l = baseLeft + extra, r = baseRight + extra;
-                    if (row instanceof ViewGroup && (design.style == FLOATING || design.style == SOLID && design.inset > 0)) {
-                        ViewGroup group = (ViewGroup) row;
-                        group.setClipChildren(true); group.setClipToPadding(true); changedGroupClip = true;
-                    }
-                    appliedLeft = l; appliedRight = r;
-                    if (row.getPaddingLeft() != l || row.getPaddingRight() != r)
-                        row.setPadding(l, row.getPaddingTop(), r, row.getPaddingBottom());
-                }
+            View v=root.get(); if (v==null) return;
+            View found=findHeader(v,bar,filters,chips,feed);
+            if (found!=header.get()) { restoreRow(); decoration=null; }
+            header=new WeakReference<>(found);
+            if (found==null || found.getWidth()<=0) return;
+            View row=found.findViewById(filters);
+            if (row==null || row.getParent()!=found || row.getLayoutParams()==null) return;
+            if (row!=fittedRow.get()) {
+                restoreRow(); fittedRow=new WeakReference<>(row);
+                baseWidth=row.getLayoutParams().width;
+                baseScaleX=row.getScaleX(); baseScaleY=row.getScaleY(); baseTranslationX=row.getTranslationX();
+                basePivotX=row.getPivotX(); basePivotY=row.getPivotY();
+                if (row instanceof ViewGroup) baseClipChildren=((ViewGroup)row).getClipChildren();
+                decoration=null;
             }
+            RowGeometry g=geometry(found,row);
+            appliedWidth=g.layoutWidth;
+            ViewGroup.LayoutParams lp=row.getLayoutParams();
+            if (lp.width!=appliedWidth) { lp.width=appliedWidth; row.setLayoutParams(lp); }
+            if (row instanceof ViewGroup) ((ViewGroup)row).setClipChildren(true);
+        }
+        private void fitRow(View barView,View row) {
+            if (row!=fittedRow.get() || row.getWidth()<=0 || row.getHeight()<=0) return;
+            RowGeometry g=geometry(barView,row);
+            // Use the actual measured width: some native parents may constrain the requested width.
+            float scale=Math.min(1f,g.viewportWidth/(float)row.getWidth());
+            // Do not let a transient old measurement overflow the safe viewport.
+            // The requested layoutWidth itself is bounded to keep the steady-state scale >= .88.
+            float x=g.inset+(g.viewportWidth-row.getWidth()*scale)/2f-row.getLeft();
+            row.setPivotX(0); row.setPivotY(row.getHeight()/2f);
+            row.setScaleX(scale); row.setScaleY(scale); row.setTranslationX(x);
         }
         @Override public boolean onPreDraw() {
             View v = header.get();
             if (v != null && v.isAttachedToWindow() && v.isShown()) {
                 View g = gradient == 0 ? null : v.findViewById(gradient);
+                View row=v.findViewById(filters);
+                if (row==null || row.getParent()!=v) return true;
+                fitRow(v,row);
                 if (design.style == CLEAR) { clearSurface(v, g); }
                 else if (design.style != ORIGINAL) {
-                    View row = v.findViewById(filters);
-                    if (row == null || row.getParent() != v) return true;
-                    if (design.style == FLOATING || (design.style == SOLID && design.inset > 0)) {
-                        float dp = row.getResources().getDisplayMetrics().density;
-                        int guard = Math.round(Math.min(contentSpacing(design) * dp, v.getWidth()/4f));
-                        int left = Math.max(0, guard - row.getLeft());
-                        int right = Math.min(row.getWidth(), v.getWidth() - guard - row.getLeft());
-                        if (right > left && row.getHeight() > 0) {
-                            android.graphics.Rect clip = new android.graphics.Rect(left,0,right,row.getHeight());
-                            if (baseClip == null || clip.intersect(baseClip)) {
-                                if (!clip.equals(row.getClipBounds())) row.setClipBounds(clip);
-                                appliedClip = clip;
-                            }
-                        }
-                    }
                     if (decoration == null || decoration.row.get() != row)
                         decoration = new HeaderDrawable(row, design, surface, accent, v.getResources().getDisplayMetrics().density);
                     if (v.getBackground() != decoration) {
