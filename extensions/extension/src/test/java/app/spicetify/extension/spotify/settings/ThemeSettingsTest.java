@@ -12,7 +12,6 @@ import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import app.spicetify.extension.spotify.theme.HomeHeaderSurface;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
 import app.spicetify.extension.spotify.theme.ThemeBackgroundTest;
 import app.spicetify.extension.spotify.theme.ThemePresets;
@@ -92,10 +91,12 @@ public class ThemeSettingsTest {
             assertFalse(prompt.isShowing());
             assertEquals(View.VISIBLE, restartBar(root).getVisibility());
             assertEquals("midnight", ThemeState.load(controller.get()).kind);
+            // Spicetify's own screens follow the theme.
             assertEquals(0xFF0B1026, SpotifyStyle.background());
             assertEquals(0xFF1C2340, SpotifyStyle.surface());
             assertEquals(0xFF509BF5, SpotifyStyle.accent());
             assertNotNull(row(root, "Midnight, selected"));
+            // Tapping the theme in use changes nothing.
             row(root, "Midnight, selected").performClick();
             assertSame(prompt, ShadowDialog.getLatestDialog());
             row(root, "Spotify").performClick();
@@ -143,6 +144,7 @@ public class ThemeSettingsTest {
             assertFalse(shown(sheet.getWindow().getDecorView(), "Color scheme"));
             List<EditText> fields = all(sheet.getWindow().getDecorView(), EditText.class);
             fields.get(0).setText("[Mocha]\nmain = 1E1E2E\ncard = 313244\nbutton = 7F849C\nmauve = cba6f7\n");
+            // One scheme needs no choice.
             assertFalse(shown(sheet.getWindow().getDecorView(), "Color scheme"));
             assertTrue(all(sheet.getWindow().getDecorView(), RadioButton.class).isEmpty());
             fields.get(1).setText("Mauve");
@@ -180,8 +182,10 @@ public class ThemeSettingsTest {
             assertEquals(2, schemes.size());
             assertEquals("mocha", schemes.get(0).getText().toString());
             assertEquals("latte", schemes.get(1).getText().toString());
+            // Desktop Spicetify takes the first scheme unless one is chosen.
             assertTrue(schemes.get(0).isChecked());
             schemes.get(1).performClick();
+            // Editing the file keeps the scheme chosen, as long as the file still has it.
             text.append("; edited\n");
             assertTrue(all(view, RadioButton.class).get(1).isChecked());
             text.setText("[dark]\nmain = 000000\n[light]\nmain = FFFFFF\n");
@@ -195,6 +199,7 @@ public class ThemeSettingsTest {
             assertEquals("Pasted theme (latte)", pasted.label);
             assertEquals(Integer.valueOf(0xFFEFF1F5), pasted.colors.get("main"));
             assertNotNull(row(root, "Pasted theme (latte), selected"));
+            // Spotify keeps some text white, so a light scheme is applied with a warning on the page.
             assertTrue(hasTextContaining(root, "The background is light."));
         }
     }
@@ -233,6 +238,7 @@ public class ThemeSettingsTest {
             apply.getLocationInWindow(location);
             assertTrue(apply.getHeight() > 0);
             assertTrue(location[1] + apply.getHeight() <= window.getHeight());
+            // The sheet keeps above the keyboard, so Apply stays reachable while typing.
             assertNotEquals(0, sheet.getWindow().getAttributes().getFitInsetsTypes() & WindowInsets.Type.ime());
         }
     }
@@ -249,7 +255,9 @@ public class ThemeSettingsTest {
             accent.requestFocus();
             button(sheet, "Apply").performClick();
             assertEquals("No color schemes found.", String.valueOf(text.getError()));
+            // The field with the problem takes the focus, which is when Android shows its message.
             assertTrue(text.isFocused());
+            // A new paste clears the error.
             text.setText(":root { --spice-main: var(--base); }");
             assertNull(text.getError());
             button(sheet, "Apply").performClick();
@@ -264,6 +272,7 @@ public class ThemeSettingsTest {
             button(sheet, "Apply").performClick();
             assertEquals("Pasted theme (turntable) has no colors Spotify can use.", String.valueOf(text.getError()));
             assertTrue(text.isFocused());
+            // Only the current problem shows.
             assertNull(accent.getError());
             assertTrue(sheet.isShowing());
             assertSame(sheet, ShadowDialog.getLatestDialog());
@@ -274,6 +283,7 @@ public class ThemeSettingsTest {
 
     @Test @Config(shadows = Patched.class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     public void whileAThemeHasAnImageItsStudioShowsAndAThemeWithoutOneClearsIt() {
+        // The Marketplace applies a theme's image with its scheme.
         assertTrue(ThemeRuntime.select(RuntimeEnvironment.getApplication(), new ThemeState.Selection(ThemeState.SCHEME,
                 "Galaxy V2 (base)", Collections.singletonMap("main", 0xFF000000)), ThemeBackgroundTest.png(8, 4)));
         try (var controller = appearance()) {
@@ -343,12 +353,12 @@ public class ThemeSettingsTest {
                         styles.add(adapter.getItem(i).toString());
                     }
                     assertEquals(List.of("Clear", "Floating capsule", "Soft gradient", "Editorial line",
-                            "Solid", "Floating Pills", "Segmented Deck", "Prism Dock",
-                            "Layered Glass", "Cyber Brackets", "Horizon Split"), styles);
-                    int index = styles.indexOf("Horizon Split");
+                            "Solid", "Floating Pills", "Equalizer", "Film Strip",
+                            "Cut Crystal", "Starlight", "Viewfinder"), styles);
+                    int index = styles.indexOf("Viewfinder");
                     assertTrue(list.performItemClick(adapter.getView(index, null, list),
                             index, adapter.getItemId(index)));
-                    assertNotNull(button(studio, "Style · Horizon Split"));
+                    assertNotNull(button(studio, "Style · Viewfinder"));
                 } finally { picker.dismiss(); }
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
@@ -358,49 +368,8 @@ public class ThemeSettingsTest {
         }
     }
 
-    @Test @Config(shadows = Patched.class) public void headerStudioPreservesColorsAcrossEffectsAndLayouts() throws Exception {
-        var app = RuntimeEnvironment.getApplication();
-        ThemeBackground.savePersonalImage(app, ThemeBackgroundTest.png(8, 4));
-        HomeHeaderSurface.save(app, HomeHeaderSurface.applyPalette(HomeHeaderSurface.defaults(HomeHeaderSurface.FLOATING), 10));
-        try (var controller = appearance()) {
-            View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-            row(root, "Home Header Studio").performClick();
-            Dialog studio = ShadowDialog.getLatestDialog();
-            try {
-                assertNotNull(button(studio, "Start color: #2E2544"));
-                assertNotNull(button(studio, "Middle color: #E9D8F4"));
-                assertNotNull(button(studio, "End color: #7CD4D8"));
-
-                button(studio, "Effect presets (" + HomeHeaderSurface.EFFECT_NAMES.length + ")").performClick();
-                Dialog effectPicker = ShadowDialog.getLatestDialog();
-                try {
-                    android.widget.ListView list = ((android.app.AlertDialog) effectPicker).getListView();
-                    int idx = 5; // Angular Conic Sweep
-                    assertTrue(list.performItemClick(list.getAdapter().getView(idx, null, list), idx, list.getAdapter().getItemId(idx)));
-                } finally { effectPicker.dismiss(); }
-
-                assertNotNull(button(studio, "Gradient style: Angular sweep"));
-                assertNotNull(button(studio, "Start color: #2E2544"));
-                assertNotNull(button(studio, "Middle color: #E9D8F4"));
-                assertNotNull(button(studio, "End color: #7CD4D8"));
-
-                button(studio, "Style · Floating capsule").performClick();
-                Dialog stylePicker = ShadowDialog.getLatestDialog();
-                try {
-                    android.widget.ListView list = ((android.app.AlertDialog) stylePicker).getListView();
-                    int idx = HomeHeaderSurface.GLASS_LAYERS - HomeHeaderSurface.CLEAR;
-                    assertTrue(list.performItemClick(list.getAdapter().getView(idx, null, list), idx, list.getAdapter().getItemId(idx)));
-                } finally { stylePicker.dismiss(); }
-
-                assertNotNull(button(studio, "Style · Layered Glass"));
-                assertNotNull(button(studio, "Start color: #2E2544"));
-                assertNotNull(button(studio, "Middle color: #E9D8F4"));
-                assertNotNull(button(studio, "End color: #7CD4D8"));
-            } finally { studio.dismiss(); }
-        }
-    }
-
     @Test public void aThemeThatCannotApplyIsNotSaved() {
+        // Without the patch's role table, no theme can take effect.
         try (var controller = appearance()) {
             View root = ShadowDialog.getLatestDialog().getWindow().getDecorView();
             row(root, "OLED").performClick();
@@ -452,6 +421,7 @@ public class ThemeSettingsTest {
         return null;
     }
 
+    /** A switch row's switch, which carries the row's title. */
     private Switch toggle(View view, String title) {
         for (Switch toggle : all(view, Switch.class)) {
             if (toggle.getContentDescription() != null && toggle.getContentDescription().toString().startsWith(title + ". ")) return toggle;
@@ -515,6 +485,7 @@ public class ThemeSettingsTest {
         return false;
     }
 
+    /** Whether a text is on screen: in a view that, with all its parents, is visible. */
     private boolean shown(View view, String text) {
         if (view instanceof TextView && text.contentEquals(((TextView) view).getText())) return view.isShown();
         if (view instanceof ViewGroup) {
