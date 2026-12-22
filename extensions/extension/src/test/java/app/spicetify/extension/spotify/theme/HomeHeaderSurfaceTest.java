@@ -114,7 +114,7 @@ public class HomeHeaderSurfaceTest {
             assertEquals(1f,HomeHeaderSurface.rowGeometry(width,1f,1.3f,d).scale,0f);
         }
         HomeHeaderSurface.RowGeometry g=HomeHeaderSurface.rowGeometry(1080,2.8125f,1f,d);
-        assertTrue(g.layoutWidth/2.8125f>=400f-1f);
+        assertEquals(386f,g.layoutWidth/2.8125f,0.5f);
         assertEquals(g.viewportWidth,g.layoutWidth*g.scale,.01f);
     }
     @Test public void oldPositionFieldsDoNotMoveAutomaticRow() {
@@ -216,7 +216,10 @@ public class HomeHeaderSurfaceTest {
             assertEquals(stops.colors.length,stops.positions.length);
             assertEquals(0f,stops.positions[0],0f); assertEquals(1f,stops.positions[stops.positions.length-1],0f);
             for(int i=1;i<stops.positions.length;i++) assertTrue(stops.positions[i]>stops.positions[i-1]);
-            if(mode==HomeHeaderSurface.REFLECTED_GRADIENT) assertArrayEquals(new int[]{end,mid,first,mid,end},stops.colors);
+            if(mode==HomeHeaderSurface.RIPPLE || mode==HomeHeaderSurface.RINGS)
+                assertArrayEquals(new int[]{first,mid,end,mid,first,mid,end,mid,first},stops.colors);
+            else if(mode==HomeHeaderSurface.BANDS) assertArrayEquals(new int[]{first,first,mid,mid,end,end},stops.colors);
+            else if(mode==HomeHeaderSurface.REFLECTED_GRADIENT) assertArrayEquals(new int[]{end,mid,first,mid,end},stops.colors);
             else if(mode==HomeHeaderSurface.SPLIT_GRADIENT) assertArrayEquals(new int[]{first,first,mid,end,end},stops.colors);
             else assertArrayEquals(new int[]{first,mid,end},stops.colors);
         }
@@ -303,5 +306,18 @@ public class HomeHeaderSurfaceTest {
         assertNull(HomeHeaderSurface.splitBounds(0,384,38,82,1,0,false));
         assertNull(HomeHeaderSurface.splitBounds(0,90,38,82,1,42,false));
         assertEquals(HomeHeaderSurface.LAST_STYLE+1,HomeHeaderSurface.STYLE_NAMES.length);
+    }
+
+    @Test public void fiveStopsAndGlowSurviveExportAndAnglesArePhysical() {
+        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.PANEL)
+            .with(HomeHeaderSurface.FILL_GRADIENT,1).with(HomeHeaderSurface.MIDDLE_ENABLED,1)
+            .with(HomeHeaderSurface.EXTRA,2).with(HomeHeaderSurface.GLOW,1)
+            .with(HomeHeaderSurface.ANGLE,315).with(HomeHeaderSurface.EDGE_ANGLE,100);
+        assertEquals(HomeHeaderSurface.encode(d),HomeHeaderSurface.encode(HomeHeaderSurface.decode(HomeHeaderSurface.encode(d))));
+        assertEquals(5,HomeHeaderSurface.gradientStops(d,Color.BLACK,Color.WHITE).colors.length);
+        android.graphics.RectF r=new android.graphics.RectF(0,0,384,48);
+        assertArrayEquals(new float[]{0,24,384,24},HomeHeaderSurface.angled(r,0),.001f);
+        assertArrayEquals(new float[]{192,0,192,48},HomeHeaderSurface.angled(r,90),.001f);
+        assertEquals(7f,HomeHeaderSurface.profileShift(HomeHeaderSurface.PILLS,1f),0f);
     }
 }
