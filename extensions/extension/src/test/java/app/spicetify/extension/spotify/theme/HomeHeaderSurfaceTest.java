@@ -59,10 +59,10 @@ public class HomeHeaderSurfaceTest {
     }
     @Test public void floatingGeometryReservesSideSpaceAndClampsVerticalInset() {
         HomeHeaderSurface.Design d = new HomeHeaderSurface.Design(HomeHeaderSurface.FLOATING, 50, 18, 24, 4, true, 99);
-        assertEquals(20, HomeHeaderSurface.effectiveSpacing(d));
+        assertEquals(13, HomeHeaderSurface.effectiveSpacing(d));
         assertEquals(6, d.verticalInset);
         assertEquals(4, HomeHeaderSurface.effectiveSpacing(new HomeHeaderSurface.Design(HomeHeaderSurface.CLEAR, 50, 18, 24, 4, true)));
-        assertEquals(0, HomeHeaderSurface.effectiveSpacing(HomeHeaderSurface.defaults(HomeHeaderSurface.ORIGINAL)));
+        assertEquals(4, HomeHeaderSurface.effectiveSpacing(HomeHeaderSurface.defaults(HomeHeaderSurface.ORIGINAL)));
         Context c = RuntimeEnvironment.getApplication();
         try {
             HomeHeaderSurface.save(c, d);
@@ -101,7 +101,34 @@ public class HomeHeaderSurfaceTest {
         assertEquals(8, d.inset);
         assertEquals(3, d.verticalInset);
         assertEquals(30, d.opacity);
-        assertEquals(10, HomeHeaderSurface.effectiveSpacing(d));
+        assertEquals(13, HomeHeaderSurface.effectiveSpacing(d));
+    }
+    @Test public void rowFitUsesSafeWidthAndRespectsAccessibility() {
+        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.FLOATING);
+        for (int width : new int[]{240,320,360,384,412,600}) {
+            HomeHeaderSurface.RowGeometry g=HomeHeaderSurface.rowGeometry(width,1f,1f,d);
+            assertEquals(width-2*g.inset,g.viewportWidth);
+            assertTrue(g.layoutWidth>=g.viewportWidth);
+            assertTrue(g.scale>=.88f && g.scale<=1f);
+            assertEquals(g.viewportWidth,g.layoutWidth*g.scale,.001f);
+            assertEquals(1f,HomeHeaderSurface.rowGeometry(width,1f,1.3f,d).scale,0f);
+        }
+        HomeHeaderSurface.RowGeometry g=HomeHeaderSurface.rowGeometry(1080,2.8125f,1f,d);
+        assertTrue(g.layoutWidth/2.8125f>=400f-1f);
+        assertEquals(g.viewportWidth,g.layoutWidth*g.scale,.01f);
+    }
+    @Test public void oldPositionFieldsDoNotMoveAutomaticRow() {
+        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.FLOATING);
+        assertEquals(HomeHeaderSurface.contentSpacing(d),HomeHeaderSurface.contentSpacing(d.with(HomeHeaderSurface.INSET,20).with(HomeHeaderSurface.SPACING,12)));
+        assertEquals(16,HomeHeaderSurface.EDITORIAL_INSET_DP);
+    }
+    @Test public void editorialLineAnchoredBelowFiltersRegardlessOfOldInsets() {
+        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.EDITORIAL)
+                .with(HomeHeaderSurface.LINE_WIDTH,8).with(HomeHeaderSurface.VERTICAL,6).with(HomeHeaderSurface.INSET,20);
+        android.graphics.RectF line=HomeHeaderSurface.editorialBounds(0,384,36,84,1f,d);
+        assertEquals(16f,line.left,0f); assertEquals(368f,line.right,0f);
+        assertEquals(82f,line.top,0f); assertEquals(84f,line.bottom,0f);
+        assertEquals(line,HomeHeaderSurface.editorialBounds(0,384,36,84,1f,d.with(HomeHeaderSurface.VERTICAL,0).with(HomeHeaderSurface.INSET,0)));
     }
     @Test public void legacyDisableMigratesToClear() {
         Context c = RuntimeEnvironment.getApplication();
