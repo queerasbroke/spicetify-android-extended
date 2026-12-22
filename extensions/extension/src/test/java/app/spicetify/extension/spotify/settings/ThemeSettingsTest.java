@@ -340,13 +340,27 @@ public class ThemeSettingsTest {
                 View editor = studio.getWindow().getDecorView();
                 assertEquals(1, all(editor, ScrollView.class).size());
                 assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
-                // Verify the actual preset labels, not incidental text in the help copy.
-                List<String> presets = new ArrayList<>();
-                for (RadioButton radio : all(editor, RadioButton.class)) {
-                    presets.add(radio.getText().toString());
-                }
-                assertEquals(List.of("Clear", "Floating capsule",
-                        "Soft gradient", "Editorial line", "Solid"), presets);
+                // 1.7 moved the choices into a single-choice dialog. Inspect its
+                // adapter so the assertion also covers rows outside the viewport.
+                button(studio, "Style · Clear").performClick();
+                Dialog picker = ShadowDialog.getLatestDialog();
+                try {
+                    assertTrue(picker instanceof android.app.AlertDialog);
+                    android.widget.ListView list = ((android.app.AlertDialog) picker).getListView();
+                    assertNotNull(list);
+                    android.widget.ListAdapter adapter = list.getAdapter();
+                    assertNotNull(adapter);
+                    List<String> styles = new ArrayList<>();
+                    for (int i = 0; i < adapter.getCount(); i++) {
+                        styles.add(adapter.getItem(i).toString());
+                    }
+                    assertEquals(List.of("Clear", "Floating capsule", "Soft gradient", "Editorial line",
+                            "Solid", "Floating Pills", "Underline", "Compact Toolbar"), styles);
+                    int index = styles.indexOf("Floating Pills");
+                    assertTrue(list.performItemClick(adapter.getView(index, null, list),
+                            index, adapter.getItemId(index)));
+                    assertNotNull(button(studio, "Style · Floating Pills"));
+                } finally { picker.dismiss(); }
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
                 button(studio, "Show header detail").performClick();
