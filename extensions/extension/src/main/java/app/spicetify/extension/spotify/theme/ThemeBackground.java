@@ -58,18 +58,24 @@ public final class ThemeBackground {
         int mainContentId = activity.getResources().getIdentifier("main_content", "id", activity.getPackageName());
         View mainContent = mainContentId == 0 ? null : activity.findViewById(mainContentId);
         if (mainContent == null) return;
+        Effects fx=effects(activity);
         if (cached == null) {
-            cached = decode(file, activity);
+            cached = fx.active()?decodeSource(file,activity):decode(file, activity);
             if (cached == null) return;
         }
         Adjustments options = adjustments(activity);
-        activity.getWindow().setBackgroundDrawable(new CenterCrop(cached, options));
+        Bitmap ready=fx.active() && renderedSource.get()==cached ? cached : null;
+        Bitmap shown=ready==null?cached:ready;
+        CenterCrop window=new CenterCrop(shown,options);
+        CenterCrop inner=options.singleLayer?null:new CenterCrop(shown,options);
+        activity.getWindow().setBackgroundDrawable(window);
         // SpotifyMainActivity.onCreate paints android:id/content opaque black, above the window.
         View content = activity.findViewById(android.R.id.content);
         if (content != null) content.setBackground(null);
         // A single window-sized image avoids independent crops in the main content.
         // Legacy mode is available if a Spotify surface obscures the window.
-        mainContent.setBackground(options.singleLayer ? null : new CenterCrop(cached, options));
+        mainContent.setBackground(inner);
+        if(fx.active() && ready==null)renderInstalled(cached,options,fx,window,inner);
         if (HomeHeaderSurface.enabled(activity)) HomeHeaderSurface.install(mainContent);
     }
 
@@ -148,6 +154,225 @@ public final class ThemeBackground {
         cached = null;
     }
 
+    /** Immutable, additive controls. A zeroed stack leaves every original pixel intact. */
+    public static final class Effects {
+        public static final int WARP=0, AMOUNT=1, SIZE=2, TONE=3, MIX=4, PALETTE=5,
+                TEXTURE=6, DEPTH=7, PERIOD=8, BLOOM=9, VIGNETTE=10, SHADE=11, SEED=12;
+        public static final String[] WARPS={"Off","RGB split","VHS tracking","Pixel mosaic","Liquid glass","Mirror fold","Prism tiles"};
+        public static final String[] TONES={"Off","Duotone","Gradient map","Solarize","Posterize","Negative","Cross process"};
+        public static final String[] TEXTURES={"Off","Film grain","CRT scanlines","Halftone print","Ordered dither","Film dust","RGB grille"};
+        public static final String[] LOOKS={"Clean","Rental VHS","Arcade monitor","Chrome orchid","Faded Super 8",
+                "Xerox flyer","Holographic disc","Pixel sunset","Infrared club","Peach cinema","Green terminal",
+                "Copy machine","Analog afterglow","Liquid pearl","Kaleidoscope","Midnight zine","Glitch pop"};
+        private static final String[] KEYS={"warp","amount","size","tone","mix","palette","texture","depth","period","bloom","vignette","shade","seed"};
+        private static final int[][] RECIPES={
+            {0,40,35,0,60,0,0,30,35,0,0,0,0},
+            {2,46,32,6,31,0,2,36,28,20,30,21,11},
+            {1,28,40,4,42,0,6,40,26,32,27,18,1},
+            {0,30,42,2,83,133,1,8,25,26,22,20,4},
+            {0,22,25,6,38,0,5,36,35,22,44,15,12},
+            {0,30,40,1,90,103,3,63,46,0,12,25,0},
+            {4,24,62,2,64,128,0,20,45,35,12,20,0},
+            {3,95,28,2,62,152,4,30,14,0,18,20,0},
+            {1,16,34,3,68,0,1,20,16,28,35,25,7},
+            {0,36,30,2,58,76,1,18,22,12,27,18,2},
+            {0,36,45,1,100,160,2,42,24,28,45,20,0},
+            {0,25,35,4,89,0,4,64,17,0,12,26,0},
+            {2,14,15,2,39,166,2,21,20,38,25,14,6},
+            {4,38,72,2,63,131,0,36,25,23,23,25,0},
+            {6,90,72,2,42,151,0,25,36,15,17,27,3},
+            {5,65,22,1,86,165,3,40,19,0,28,36,4},
+            {2,65,53,2,53,161,6,22,38,12,26,25,10}
+        };
+        private final int[] v;
+        private Effects(int[] values) {
+            v=values.clone();
+            for(int i=0;i<v.length;i++) {
+                int max=i==WARP?WARPS.length-1:i==TONE?TONES.length-1:i==TEXTURE?TEXTURES.length-1:
+                        i==PALETTE?HomeHeaderSurface.PALETTE_NAMES.length-1:100;
+                v[i]=Math.max(0,Math.min(max,v[i]));
+            }
+        }
+        public static Effects preset(int n){return new Effects(RECIPES[Math.max(0,Math.min(n,RECIPES.length-1))]);}
+        public int get(int i){return v[i];}
+        public Effects with(int i,int value){int[] a=v.clone(); a[i]=value; return new Effects(a);}
+        public boolean active(){
+            return (v[WARP]!=0 && v[AMOUNT]>0) || (v[TONE]!=0 && v[MIX]>0) ||
+                    (v[TEXTURE]!=0 && v[DEPTH]>0) || v[BLOOM]+v[VIGNETTE]+v[SHADE]>0;
+        }
+        static Effects read(SharedPreferences p){
+            int[] a=RECIPES[0].clone();
+            for(int i=0;i<a.length;i++)a[i]=p.getInt("studio_fx_"+KEYS[i],a[i]);
+            return new Effects(a);
+        }
+        void write(SharedPreferences.Editor e){
+            for(int i=0;i<v.length;i++)e.putInt("studio_fx_"+KEYS[i],v[i]);
+        }
+        private static int noise(int x,int y,int seed){
+            int a=x*374761393+y*668265263+seed*1274126177;
+            a=(a^(a>>>13))*1274126177; return (a^(a>>>16))&255;
+        }
+        private static int u(int x){return Math.min(255,Math.max(0,x));}
+        private static int rgb(int r,int g,int b){return (u(r)<<16)|(u(g)<<8)|u(b);}
+        private static int mix(int a,int b,int pct){
+            if(pct<=0)return a&0xffffff;
+            if(pct>=100)return b&0xffffff;
+            int q=100-pct;
+            return rgb((((a>>16)&255)*q+((b>>16)&255)*pct)/100,
+                       (((a>>8)&255)*q+((b>>8)&255)*pct)/100,((a&255)*q+(b&255)*pct)/100);
+        }
+        private static int reflect(int x,int n){
+            if(n<2)return 0;
+            int period=2*(n-1),f=x%period;if(f<0)f+=period;
+            return f<n?f:period-f;
+        }
+        private static int[] ramp(int[] palette,boolean duo){
+            int[] out=new int[256];
+            for(int i=0;i<256;i++){
+                int pos=i*(palette.length-1),k=Math.min(palette.length-2,pos/255);
+                out[i]=duo?mix(palette[0],palette[palette.length-1],i*100/255):
+                        mix(palette[k],palette[k+1],(pos-255*k)*100/255);
+            }
+            return out;
+        }
+        private static final int[] BAYER={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+        // Transform a bounded working copy, never the source bitmap. No per-pixel allocations.
+        void process(int[] pixels,int w,int h,int[] palette,int[] glow){
+            if(!active())return;
+            int warp=v[WARP],tone=v[TONE],texture=v[TEXTURE],seed=v[SEED];
+            int[] src=warp==0?pixels:pixels.clone();
+            int[] map=ramp(palette,tone==1);
+            float unit=Math.min(w,h)/640f;
+            int cell=Math.max(2,Math.round(unit*(2+v[SIZE]*.36f)));
+            int step=Math.max(2,Math.round(unit*(2+v[PERIOD]*.16f)));
+            int split=Math.max(1,Math.round(unit*(1+v[SIZE]*.22f)));
+            int tile=Math.max(2,Math.round(unit*(52+v[SIZE]*3.8f)));
+            int[] wave=new int[w];
+            if(warp==4)for(int x=0;x<w;x++)wave[x]=Math.round((float)Math.sin(x*1.6/cell)*unit*v[AMOUNT]*.23f);
+            for(int y=0;y<h;y++){
+                if((y&31)==0 && Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
+                int row=y*w,burst=noise(1,y/cell,seed);
+                int shift=warp==2?Math.round(unit*v[AMOUNT]*((burst>215?(burst-235)*.036f:0)+(noise(2,y,seed)-128)*.0006f)):
+                          warp==4?Math.round((float)Math.sin(y*.8/cell)*unit*v[AMOUNT]*.35f):0;
+                float fy=(y+.5f)/h,dy=fy*2-1;
+                float shade=1-v[SHADE]*.01f*Math.max(0,1-fy*3.2f);
+                for(int x=0;x<w;x++){
+                    int i=row+x,p=src[i],a=p&0xff000000;
+                    if(warp!=0 && v[AMOUNT]>0){
+                        int q=p;
+                        switch(warp){
+                            case 1:case 2:
+                                int xx=x+shift,off=warp==1?split:Math.max(1,split/2);
+                                q=(src[row+reflect(xx+off,w)]&0xff0000)|(src[row+reflect(xx,w)]&0xff00)|(src[row+reflect(xx-off,w)]&255);break;
+                            case 3:q=src[Math.min(h-1,y/cell*cell+cell/2)*w+Math.min(w-1,x/cell*cell+cell/2)];break;
+                            case 4:q=src[reflect(y+wave[x],h)*w+reflect(x+shift,w)];break;
+                            case 5:q=src[row+(v[SIZE]<50?Math.min(x,w-1-x):Math.max(x,w-1-x))];break;
+                            case 6:
+                                int tx=reflect(x-w/2,tile),ty=reflect(y-h/2,tile);
+                                q=src[reflect(h/2+Math.min(tx,ty)-tile/3,h)*w+reflect(w/2+Math.max(tx,ty)-tile/2,w)];break;
+                        }
+                        p=mix(p,q,v[AMOUNT]);
+                    }
+                    int r=(p>>16)&255,g=(p>>8)&255,b=p&255,l=(54*r+183*g+19*b)>>8;
+                    if(tone!=0){
+                        int q;
+                        switch(tone){
+                            case 1:case 2:q=map[l];break;
+                            case 3:q=rgb(255-Math.abs(2*r-255),255-Math.abs(2*g-255),255-Math.abs(2*b-255));break;
+                            case 4:q=rgb((r+25)/51*51,(g+25)/51*51,(b+25)/51*51);break;
+                            case 5:q=~p;break;
+                            default:q=rgb(r*121/100-12,g*108/100-4,b*76/100+33);
+                        }
+                        p=mix(p,q,v[MIX]);r=p>>16;g=(p>>8)&255;b=p&255;
+                    }
+                    if(glow!=null){
+                        int z=glow[i],f=v[BLOOM];
+                        r+=(255-r)*Math.max(0,((z>>16)&255)-75)*f/18000;
+                        g+=(255-g)*Math.max(0,((z>>8)&255)-75)*f/18000;
+                        b+=(255-b)*Math.max(0,(z&255)-75)*f/18000;
+                    }
+                    if(texture!=0 && v[DEPTH]>0){
+                        int m=v[DEPTH],delta=0;
+                        switch(texture){
+                            case 1:delta=(noise(x/Math.max(1,step/4),y/Math.max(1,step/4),seed)-128)*m/170;break;
+                            case 2:if(y%step<Math.max(1,step/3)){r=r*(100-m)/100;g=g*(100-m)/100;b=b*(100-m)/100;}break;
+                            case 3:
+                                float dx=(x%step+.5f)/step-.5f,py=(y%step+.5f)/step-.5f;
+                                int ink=(dx*dx+py*py)*810<(r*54+g*183+b*19)/256?246:14;
+                                r=(r*(100-m)+ink*m)/100;g=(g*(100-m)+ink*m)/100;b=(b*(100-m)+ink*m)/100;break;
+                            case 4:
+                                int dot=Math.max(1,step/3),threshold=BAYER[(y/dot%4)*4+(x/dot%4)]*16+8;
+                                int mono=(r*54+g*183+b*19)/256>threshold?255:0;
+                                r=(r*(100-m)+mono*m)/100;g=(g*(100-m)+mono*m)/100;b=(b*(100-m)+mono*m)/100;break;
+                            case 5:
+                                int dust=Math.max(1,step/4);
+                                if(noise(x/dust,y/dust,seed)>253)delta=m*2;
+                                else if(noise(x,0,seed)==255 && noise(x,y/step,seed)>70)delta=m;
+                                else delta=(noise(x,y,seed)-128)*m/440;break;
+                            case 6:
+                                int stripe=x/Math.max(1,step/3)%3;
+                                if(stripe!=0)r=r*(150-m)/150;
+                                if(stripe!=1)g=g*(150-m)/150;
+                                if(stripe!=2)b=b*(150-m)/150;break;
+                        }
+                        r+=delta;g+=delta;b+=delta;
+                    }
+                    float dx=(x+.5f)*2/w-1;
+                    float fade=shade*(1-Math.min(1,Math.max(0,(dx*dx+dy*dy-.18f)*.65f))*v[VIGNETTE]*.01f);
+                    pixels[i]=a|rgb(Math.round(r*fade),Math.round(g*fade),Math.round(b*fade));
+                }
+            }
+        }
+    }
+
+    public static Effects effects(Context c){return Effects.read(preferences(c));}
+
+    /** Apply effects before the crop, in a worker shared by neither the UI nor the original image. */
+    public static Bitmap processImage(Bitmap source,Adjustments options,Effects fx){
+        Bitmap input=options.blur?previewBlur(source,options.strength):source;
+        if(!fx.active())return input;
+        int w=input.getWidth(),h=input.getHeight();
+        float scale=Math.min(1f,Math.min(1920f/Math.max(w,h),(float)Math.sqrt(1450000d/((double)w*h))));
+        w=Math.max(1,Math.round(w*scale));h=Math.max(1,Math.round(h*scale));
+        Bitmap small=Bitmap.createScaledBitmap(input,w,h,true);
+        int[] data=new int[w*h],light=null;
+        small.getPixels(data,0,w,0,0,w,h);
+        if(fx.get(Effects.BLOOM)>0){
+            Bitmap soft=previewBlur(small,9);
+            Bitmap large=Bitmap.createScaledBitmap(soft,w,h,true);
+            light=new int[w*h];large.getPixels(light,0,w,0,0,w,h);
+            if(large!=soft)large.recycle();
+            soft.recycle();
+        }
+        if(small!=input)small.recycle();
+        if(input!=source)input.recycle();
+        fx.process(data,w,h,HomeHeaderSurface.paletteColors(fx.get(Effects.PALETTE)),light);
+        return Bitmap.createBitmap(data,w,h,Bitmap.Config.ARGB_8888);
+    }
+
+    private static final java.util.concurrent.ExecutorService renderer=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static java.lang.ref.WeakReference<Bitmap> renderedSource=new java.lang.ref.WeakReference<>(null);
+    private static java.util.concurrent.Future<?> pendingRender;
+    private static void renderInstalled(Bitmap source,Adjustments options,Effects fx,CenterCrop window,CenterCrop content){
+        if(pendingRender!=null)pendingRender.cancel(true);
+        java.lang.ref.WeakReference<CenterCrop> win=new java.lang.ref.WeakReference<>(window);
+        java.lang.ref.WeakReference<CenterCrop> layer=new java.lang.ref.WeakReference<>(content);
+        android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+        pendingRender=renderer.submit(()->{
+            try {
+                Bitmap result=processImage(source,options,fx);
+                if(Thread.currentThread().isInterrupted())return;
+                main.post(()->{
+                    if(cached!=source)return;
+                    cached=result;renderedSource=new java.lang.ref.WeakReference<>(result);
+                    CenterCrop a=win.get(),b=layer.get();
+                    if(a!=null)a.replaceBitmap(result);
+                    if(b!=null)b.replaceBitmap(result);
+                });
+            } catch(RuntimeException | OutOfMemoryError ignored){ /* Keep the unfiltered fallback. */ }
+        });
+    }
+
     /** Unsaved editor values; only saveAdjustments persists them. */
     public static final class Adjustments {
         public final boolean blur, singleLayer;
@@ -171,7 +396,12 @@ public final class ThemeBackground {
     }
 
     public static void saveAdjustments(Context context, Adjustments value) {
-        preferences(context).edit().putBoolean(BLUR, value.blur).putInt(STRENGTH, value.strength)
+        saveAdjustments(context,value,effects(context));
+    }
+    public static void saveAdjustments(Context context,Adjustments value,Effects fx) {
+        SharedPreferences.Editor editor=preferences(context).edit();
+        fx.write(editor);
+        editor.putBoolean(BLUR, value.blur).putInt(STRENGTH, value.strength)
                 .putInt(DIM, value.dim).putInt(SURFACE, value.opacity).putInt(ZOOM, value.zoom)
                 .putInt(X, value.x).putInt(Y, value.y).putBoolean(SINGLE, value.singleLayer).apply();
         cached = null;
@@ -346,7 +576,12 @@ public final class ThemeBackground {
 
     /** Draws the bitmap scaled to fill the bounds, center-cropping instead of stretching it, then dims it. */
     private static final class CenterCrop extends Drawable {
-        private final Bitmap bitmap;
+        private Bitmap bitmap;
+        void replaceBitmap(Bitmap image){
+            bitmap=image;
+            onBoundsChange(getBounds());
+            invalidateSelf();
+        }
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Matrix matrix = new Matrix();
 

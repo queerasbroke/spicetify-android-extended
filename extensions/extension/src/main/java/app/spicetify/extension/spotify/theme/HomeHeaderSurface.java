@@ -35,9 +35,19 @@ public final class HomeHeaderSurface {
     private HomeHeaderSurface() {}
 
     // Keep the persisted IDs 0–4 stable; append Solid to avoid migrating existing designs.
-    public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5, PILLS = 6, UNDERLINE = 7, COMPACT = 8, PANEL=9, RAILS=10, CAPS=11, LAST_STYLE = CAPS;
+    public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5, PILLS = 6, UNDERLINE = 7, COMPACT = 8, AQUA=12, TUNER=13, CITY=14, SUN=15, LAST_STYLE = SUN;
+    public static final int[] VISIBLE_STYLES={CLEAR,FLOATING,GRADIENT,EDITORIAL,SOLID,PILLS,UNDERLINE,COMPACT,AQUA,TUNER,CITY,SUN};
+    public static int visibleIndex(int style){
+        for(int i=0;i<VISIBLE_STYLES.length;i++)if(VISIBLE_STYLES[i]==style)return i;
+        return 0;
+    }
+    public static String[] visibleNames(){
+        String[] out=new String[VISIBLE_STYLES.length];
+        for(int i=0;i<out.length;i++)out[i]=STYLE_NAMES[VISIBLE_STYLES[i]];
+        return out;
+    }
     // Index zero is reserved for legacy IDs, not offered in the editor.
-    public static final String[] STYLE_NAMES = {"Retired", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid", "Floating Pills", "Equalizer", "Liquid Ribbon", "Vinyl Orbit", "Stereo Wave", "Tape Glitch"};
+    public static final String[] STYLE_NAMES = {"Retired", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid", "Floating Pills", "Equalizer", "Liquid Ribbon", "Retired","Retired","Retired","Aqua Lens","FM Dial","Pixel Skyline","Sunset Drive"};
     public static final String[] COLOR_NAMES = {"Theme", "Black", "White", "Theme accent", "Custom HEX"};
     // Preserve direction IDs 0–4 from previously saved designs.
     public static final String[] DIRECTIONS = {"Top to bottom", "Bottom to top", "Left to right", "Right to left",
@@ -109,7 +119,104 @@ public final class HomeHeaderSurface {
             "Sunset drive",
             "Red corridor",
             "Sugar glass",
-            "Carbon paper"};
+            "Carbon paper",
+            "Riviera Motel",
+            "Terrazzo Pop",
+            "Apricot Radio",
+            "Miami Lobby",
+            "Confetti Club",
+            "Flamingo Tile",
+            "Teal Formica",
+            "Coral Cabana",
+            "Plastic Fantastic",
+            "Deco Fan",
+            "Gelato Bar",
+            "Lipstick Phone",
+            "Italo Nights",
+            "Laser Ballroom",
+            "Electric Romance",
+            "Midnight Sax",
+            "Chrome Panther",
+            "Neon Aperitivo",
+            "Club Mirage",
+            "Violet Fog",
+            "Laser Harp",
+            "Synth Lover",
+            "Black Lacquer",
+            "Last Dance",
+            "Acid Smiley",
+            "Punch Card",
+            "Eurodance",
+            "Laser Maze",
+            "Warehouse Lime",
+            "Rhythm Cabinet",
+            "Pixel Slush",
+            "Breakbeat",
+            "Token Slot",
+            "Skate Sticker",
+            "Dance Pad",
+            "Flyer Ink",
+            "Grape Shell",
+            "Tangerine USB",
+            "Strawberry Dock",
+            "Lime Keyboard",
+            "Bondi Bubble",
+            "Jelly Pager",
+            "Glacier Mouse",
+            "Clear Smoke",
+            "Frosted Plum",
+            "Pocket Pet",
+            "Pool Toy",
+            "Cherry Jelly",
+            "Mercury Flip",
+            "Cyber Lilac",
+            "Rose Antenna",
+            "Silver Disc",
+            "Titanium Pink",
+            "Chrome Keypad",
+            "Holo Sticker",
+            "Ice Visor",
+            "Carbon Flash",
+            "Iridium Pearl",
+            "Champagne Flip",
+            "Chrome Orchid",
+            "Scrapbook Pink",
+            "Messenger Lime",
+            "Aqua Button",
+            "Dollhouse FM",
+            "Profile Glitter",
+            "Bubble Cursor",
+            "Pop Princess",
+            "Download Bar",
+            "Forum Signature",
+            "Candy Camera",
+            "Plastic Charm",
+            "MP3 Skin",
+            "Atrium at Dusk",
+            "Marble Fountain",
+            "Empty Food Court",
+            "Palm Reflection",
+            "Escalator Haze",
+            "Lilac Jacuzzi",
+            "Terminal Sunset",
+            "Cotton Sky",
+            "Seafoam Lobby",
+            "Virtual Plaza",
+            "Motel Orchid",
+            "Dream Channel",
+            "Chroma Drift",
+            "Tracking Error",
+            "Phosphor Green",
+            "Red Timecode",
+            "Head Cleaner",
+            "Tape Ghost",
+            "Amber Monitor",
+            "RGB Bleed",
+            "Rental Sticker",
+            "Snow After Midnight",
+            "Pause Frame",
+            "Signal Loss"
+    };
     private static final int[][] PALETTES={
             {0xff261337,0xff9b58c9,0xff48194f},{0xff312347,0xffc5b2e9,0xff5d428e},
             {0xff5d253c,0xffefb1c8,0xffa95c82},{0xff756b72,0xfff2e6dc,0xffaba0b6},
@@ -179,7 +286,104 @@ public final class HomeHeaderSurface {
             {0xff592070,0xffD03281,0xffFF6749,0xffFFBD67,0xff9FF1C2},
             {0xff170908,0xff7F0611,0xffFC2418,0xff980B0F,0xff250506},
             {0xffE3AFC2,0xffF9EAFB,0xffBCE1F4,0xffE9FCD7},
-            {0xff141414,0xff3F3B40,0xff80777F,0xff39343B}};
+            {0xff141414,0xff3F3B40,0xff80777F,0xff39343B},
+            {0xff107C80,0xff58D4BE,0xffF8E2AD,0xffFF8F80,0xffC84A6A},
+            {0xff292134,0xffF85A75,0xffFFC05A,0xff57CCBC},
+            {0xffBF485E,0xffF8836D,0xffFFCDA0,0xffFFECC7},
+            {0xff23665F,0xff8ACAC2,0xffF3EAD7,0xffE7ABA9,0xffB67082},
+            {0xff602471,0xffE94F87,0xffFBD65F,0xff35BBA9},
+            {0xff9B2E62,0xffFF7197,0xffFFD7BF,0xff9FDFCB},
+            {0xff18494C,0xff389E96,0xffA0E3C3,0xffF9EBA5},
+            {0xff9D3A4A,0xffFF8163,0xffFFC38D,0xff99D9C4,0xff368A84},
+            {0xffF3A3BD,0xffFFE382,0xff48CAB4,0xff933E80},
+            {0xff553645,0xffB47672,0xffEBC390,0xffFAE6BA},
+            {0xffF7A6BB,0xffFFE2BD,0xffB0E9D5,0xff8ACFCA},
+            {0xff591630,0xffB9284A,0xffFF5563,0xffFF9F83},
+            {0xff361044,0xff961F79,0xffFF418C,0xffFF9954},
+            {0xff341636,0xff9F16BE,0xffF36FEF,0xff7EF6E2},
+            {0xff380F2F,0xffE62168,0xffFF989E,0xffFFE79F},
+            {0xffFFC380,0xffF05A65,0xff8C2D70,0xff311736},
+            {0xff251B29,0xff74335E,0xffE79ECB,0xffFDE9ED,0xff8A577E},
+            {0xffA51C4A,0xffFD513F,0xffFFAD32,0xffFFE790},
+            {0xff24202C,0xff5F267E,0xffC54CFB,0xffFF8BDA},
+            {0xffEAD6FF,0xffBB81F5,0xff9743B1,0xff482043},
+            {0xff0D3E40,0xff0AB59A,0xff7CFFD0,0xffD3FC90},
+            {0xff481539,0xffD72577,0xffF965C7,0xffE8BDFF},
+            {0xff1D1219,0xff6B1C36,0xffDE1238,0xffFF724C},
+            {0xffFFEBB5,0xffFA9D77,0xffC64787,0xff692471,0xff2A163A},
+            {0xff26261E,0xff737D27,0xffDCFF22,0xffFFF387},
+            {0xff392347,0xff913DDF,0xffFA4DA9,0xffFFB65D},
+            {0xff205B76,0xff22DFDE,0xffC4FFAD,0xffFFF16C},
+            {0xff332040,0xff8C32F4,0xffF868D8,0xff90FCE2},
+            {0xff1A2321,0xff397D60,0xffA7F551,0xffEBFF9A},
+            {0xff981361,0xffFF4C83,0xffFFA84B,0xffFFF6A1},
+            {0xff8638BB,0xffE46DDF,0xffFFA4CD,0xffFFF5BE},
+            {0xff4A265A,0xffF3317C,0xffF3E45D,0xff6FF5AE},
+            {0xff421E30,0xffAF3F47,0xffFF984A,0xffFDE091},
+            {0xff126466,0xff20C29E,0xffD6F778,0xffFF9157},
+            {0xff792B98,0xffE63FA4,0xffFFC4C7,0xff72DDDA},
+            {0xff271C29,0xffAB41F0,0xffF3BDFF,0xffE6FF78},
+            {0xff5F3187,0xff9652C7,0xffD5A9FF,0xffF4DCFF},
+            {0xffB94A1A,0xffFF8327,0xffFFC271,0xffFFF2C9},
+            {0xffFFF1ED,0xffFFBBBC,0xffF86584,0xffBB2857},
+            {0xff3E762B,0xff80CB48,0xffCEF880,0xffF5FFCD},
+            {0xff13585E,0xff079FAD,0xff68D5CE,0xffD5FFF9},
+            {0xff75456E,0xffDA8CBD,0xffFFC6DD,0xffFFE7F1},
+            {0xffF4FFFF,0xffB6EAF6,0xff65C1CD,0xff408A9B},
+            {0xff343036,0xff756E7E,0xffC8C0D1,0xffF6F1F6},
+            {0xff492346,0xff994584,0xffDD86BF,0xffFFE6FB},
+            {0xff669587,0xffA5E8CD,0xffFFF5C8,0xffF6B9A7},
+            {0xff2A8597,0xff70E0E6,0xffCBF8FF,0xffFDE5FD},
+            {0xffFFEBD9,0xffFC8A85,0xffD83153,0xff791E46},
+            {0xff393440,0xff898491,0xffEDEDF6,0xffFFFFFF,0xff706F7C},
+            {0xff402354,0xff8664B4,0xffE7DAFF,0xffFDF5FF,0xff9B73BF},
+            {0xffFFF7F4,0xffEBBDBE,0xffB57889,0xff6C445C},
+            {0xff47434D,0xff93A5AE,0xffE6FDFF,0xffD0BAF9,0xff78618E},
+            {0xff442D3F,0xffA46583,0xffF6C3D6,0xffFFF4DF,0xffB58A91},
+            {0xff262529,0xff636267,0xffD9D6D7,0xffFBF4E8,0xff797270},
+            {0xff945CAB,0xffE8BDFF,0xffA7F8F0,0xffFDFAC1,0xffE88DB5},
+            {0xffF6FFFF,0xffBBF0EF,0xff60ADC1,0xff46576B},
+            {0xff241E27,0xff57505F,0xffABA1BF,0xffF3E7FF,0xff54495F},
+            {0xffC59ABA,0xffFBF0D4,0xffCEFAE7,0xffBDAEE7},
+            {0xff6B5042,0xffC19676,0xffF8DAB3,0xffFFF9E7,0xffA48272},
+            {0xffFDF2FF,0xffEEA4FD,0xff9857BE,0xff492A5F},
+            {0xffB9358D,0xffF785C3,0xffFFE0F4,0xffE1BEFC},
+            {0xff367944,0xff8FCA49,0xffDEFB90,0xffF8FFED},
+            {0xff1C7B8D,0xff4BC9E3,0xffC9FAFF,0xffF5FFFF},
+            {0xff89185B,0xffF741A3,0xffFFA5CF,0xffFFF1FC},
+            {0xff7D43A1,0xffC890E6,0xffFBE0FE,0xffFFC8D6,0xffF993B2},
+            {0xff288D87,0xff83E4BC,0xffE0FFDF,0xffFAFCD5},
+            {0xffC53684,0xffF696D2,0xffF2CAFF,0xffB092DD},
+            {0xff196C64,0xff29B685,0xffB4EF8D,0xffF2FFC8},
+            {0xff643088,0xffAE66E5,0xffE69BFD,0xffFF7FA2},
+            {0xffA52E63,0xffFE5D88,0xffFFC8C3,0xffFFF5DB},
+            {0xff9560AB,0xffE5B0F4,0xffB7F4EF,0xffF7F3C5},
+            {0xff532962,0xffB650B5,0xffFFA1CE,0xffFFDBA2},
+            {0xff72377D,0xffD376AC,0xffF6BAC2,0xffFFE5BA},
+            {0xffFFF1E8,0xffF2C9DD,0xffC7BBED,0xff7BD4D4},
+            {0xffB2718B,0xffF2B2B1,0xffF5DAB2,0xff8CD0BD},
+            {0xffF9C3AB,0xffFF81A5,0xffAF50BD,0xff62347A},
+            {0xff61547D,0xffA698C8,0xffE7D7F3,0xffFBDDD3},
+            {0xffFBE3F9,0xffC2AEF6,0xff9ED5ED,0xffB3F2DC},
+            {0xff763578,0xffE05590,0xffFF957F,0xffFFE1A0,0xff94E7CA},
+            {0xffFAE7BB,0xffF9BBCE,0xffD295DB,0xff8772B8},
+            {0xffF9F6DA,0xffC2F6DE,0xff77B7BB,0xff606288},
+            {0xff672B76,0xffCA71C9,0xffF3BAD8,0xffADF5E3},
+            {0xff57275C,0xffB55387,0xffF291B2,0xffFDDCA7},
+            {0xffFFF1E1,0xffC0EAE9,0xffB9A4EC,0xff955FBE},
+            {0xff341432,0xffD5337D,0xffFB889F,0xffECE0A5,0xff3BE0CC},
+            {0xff1A1821,0xff85567E,0xffEFA4C0,0xff91E7D8,0xff25383D},
+            {0xff0C2821,0xff188353,0xff75FA93,0xffC6FFBD},
+            {0xff330E19,0xffA5172C,0xffFF463C,0xffFFAD70},
+            {0xff344747,0xff74C6AD,0xffF8E0AF,0xffED8675,0xffA93865},
+            {0xff352836,0xff746682,0xffCEBDD1,0xffEEDACA},
+            {0xff301A12,0xffA34113,0xffFFA125,0xffFFE6A1},
+            {0xff932044,0xffFD3965,0xffFFAAA6,0xff38DFD7,0xff1A6665},
+            {0xff49304F,0xffD7465F,0xffFCB357,0xffF8E6A4},
+            {0xff211D26,0xff54535B,0xffC0BABD,0xffF6EEDF},
+            {0xff372842,0xff9F5FAC,0xffE8B3E7,0xffBDEFE8},
+            {0xff27152C,0xffAA2174,0xffF264A1,0xff4AE0C8,0xff214842}
+    };
 
     public static final int RIPPLE=4, BANDS=5, RINGS=6, CUSTOM_ANGLE=8;
     public static final int OPACITY=0, INSET=1, RADIUS=2, SPACING=3, VERTICAL=4, COLOR_CHOICE=5,
@@ -289,12 +493,23 @@ public final class HomeHeaderSurface {
             int[] copy = values.clone(); copy[field] = value; return new Design(style, copy);
         }
     }
-    private static int validStyle(int style) { return style >= CLEAR && style <= LAST_STYLE ? style : CLEAR; }
+    // Retired v2.0 shapes use a compatible live renderer when importing saved colors.
+    private static int validStyle(int style) {
+        if(style==9)return PILLS;
+        if(style==10)return UNDERLINE;
+        if(style==11)return EDITORIAL;
+        return style >= CLEAR && style <= LAST_STYLE ? style : CLEAR;
+    }
     private static int clamp(int n, int lo, int hi) { return Math.max(lo, Math.min(hi, n)); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE); }
     public static Design defaults(int style) {
-        if (style==PANEL) return new Design(style,52,8,10,0,true,2);
-        if (style==RAILS || style==CAPS) return new Design(style,85,0,0,0,false,0,3).with(LINE_WIDTH,style==CAPS?4:2).with(DIRECTION,style==CAPS?0:2);
+        if(style==AQUA)return applyLook(new Design(style,78,8,16,0,true,0),136);
+        if(style==TUNER)return applyLook(new Design(style,90,0,0,0,false,0),87)
+                .with(EQ_HEIGHT,12).with(EQ_SPEED,1).with(EQ_PITCH,4);
+        if(style==CITY)return applyLook(new Design(style,90,0,0,0,false,0),152)
+                .with(EQ_HEIGHT,18).with(EQ_PITCH,8);
+        if(style==SUN)return applyLook(new Design(style,90,0,0,0,false,0),152)
+                .with(EQ_HEIGHT,20).with(EQ_PITCH,5).with(DIRECTION,1);
         if (style == PILLS) return new Design(style, 48, 8, 22, 0, true, 2);
         if (style == UNDERLINE) return new Design(style, 90, 0, 0, 0, false, 0).with(LINE_WIDTH,3);
         if (style == COMPACT) return new Design(style, 62, 0, 0, 0, false, 0);
@@ -304,13 +519,14 @@ public final class HomeHeaderSurface {
         return new Design(style, 35, 4, 24, 0, true);
     }
     public static Design load(Context c) {
-        return loadStyle(c, validStyle(prefs(c).getInt("header_style", CLEAR)));
+        return loadStyle(c, prefs(c).getInt("header_style", CLEAR));
     }
     public static Design loadStyle(Context c, int style) {
+        int slot = style>=9 && style<=11 ? style : validStyle(style);
         style = validStyle(style);
         SharedPreferences p = prefs(c);
         Design d = defaults(style);
-        String prefix = "header_v3_" + style + "_";
+        String prefix = "header_v3_" + slot + "_";
         if (p.contains(prefix + KEYS[0])) {
             int[] v = d.values.clone();
             for (int i=0;i<KEYS.length;i++) v[i] = p.getInt(prefix + KEYS[i], v[i]);
@@ -366,6 +582,7 @@ public final class HomeHeaderSurface {
             if (!"spicetify-header-1".equals(json.getString("format"))) throw new IllegalArgumentException("Unsupported preset format");
             int style=json.getInt("style");
             if (style<CLEAR||style>LAST_STYLE) throw new IllegalArgumentException("Unsupported header style");
+            style=validStyle(style);
             // Legacy presets require their original fields; new fields fall back to
             // the old appearance. Additive JSON keeps the existing format readable by 1.5.
             int[] v=defaults(style).values.clone();
@@ -399,8 +616,7 @@ public final class HomeHeaderSurface {
     public static final int CAPSULE_INSET_DP = 8, CAPSULE_VERTICAL_DP = 2, EDITORIAL_INSET_DP = 16;
     public static int effectiveSpacing(Design d) { return contentSpacing(d); }
     public static int contentSpacing(Design d) {
-        if(d.style==CAPS)return 12;
-        if (d.style == FLOATING || d.style == PILLS || d.style==PANEL) return CAPSULE_INSET_DP + 4 + (d.outline && (d.borderOpacity > 0 || (d.outlineGradient && d.borderEndOpacity > 0)) ? (Math.min(d.borderWidth,4)+1)/2 : 0);
+        if (d.style == FLOATING || d.style == PILLS || d.style==AQUA) return CAPSULE_INSET_DP + 4 + (d.outline && (d.borderOpacity > 0 || (d.outlineGradient && d.borderEndOpacity > 0)) ? (Math.min(d.borderWidth,4)+1)/2 : 0);
         return 4;
     }
     public static final class RowGeometry {
@@ -471,7 +687,39 @@ public final class HomeHeaderSurface {
         "Bands · reverse",
         "Rings · vinyl",
         "Rings · eclipse",
-        "Rings · echo"
+        "Rings · echo",
+            "Linear · pool tiles",
+            "Bands · terrazzo",
+            "Linear · peach lacquer",
+            "Satin · Deco fan",
+            "Linear · Italo sweep",
+            "Ripple · club lasers",
+            "Radial · neon sign",
+            "Radial · last light",
+            "Split · acid ink",
+            "Bands · dance floor",
+            "Linear · pixel rush",
+            "Rings · subwoofer",
+            "Linear · tinted shell",
+            "Satin · jelly key",
+            "Radial · frosted light",
+            "Linear · clear case",
+            "Linear · brushed silver",
+            "Linear · chrome bevel",
+            "Satin · mirror flash",
+            "Ripple · disc sheen",
+            "Linear · profile wash",
+            "Satin · status light",
+            "Linear · glass key",
+            "Radial · pop gloss",
+            "Linear · atrium sky",
+            "Radial · marble pool",
+            "Linear · mall panorama",
+            "Satin · palm reflection",
+            "Linear · chroma drag",
+            "Ripple · VHS roll",
+            "Radial · CRT bloom",
+            "Split · tape splice"
     };
     // Mode, direction, angle, origin and transition point. Never replace colors or glow.
     private static final int[][] EFFECTS={
@@ -504,8 +752,66 @@ public final class HomeHeaderSurface {
         {5,3,180,0,74},
         {6,2,0,3,32},
         {6,2,0,2,77},
-        {6,2,0,8,26}
+        {6,2,0,8,26},
+            {0,8,355,0,52},
+            {5,8,15,0,48},
+            {0,8,28,0,41},
+            {1,8,325,0,56},
+            {0,8,7,0,67},
+            {4,8,338,0,52},
+            {2,2,0,4,84},
+            {2,2,0,7,36},
+            {3,8,352,0,54},
+            {5,8,314,0,61},
+            {0,8,165,0,53},
+            {6,2,0,1,38},
+            {0,8,304,0,64},
+            {1,8,101,0,47},
+            {2,0,0,6,60},
+            {0,8,202,0,54},
+            {0,0,90,0,44},
+            {0,8,78,0,59},
+            {1,8,83,0,29},
+            {4,8,353,0,44},
+            {0,8,342,0,60},
+            {1,8,8,0,38},
+            {0,8,265,0,45},
+            {2,0,0,8,72},
+            {0,8,250,0,56},
+            {2,0,0,1,72},
+            {0,8,3,0,43},
+            {1,8,177,0,72},
+            {0,8,182,0,58},
+            {4,8,88,0,68},
+            {2,0,0,0,74},
+            {3,8,4,0,39}
     };
+    public static final int CLASSIC_COUNT=74, COLLECTION_SIZE=12;
+    public static final String[] COLLECTIONS={
+            "80s · Memphis & Deco",
+            "80s · Neon & Italo Disco",
+            "90s · Rave & Arcade",
+            "90s · Translucent Tech",
+            "Y2K · Liquid Metal",
+            "2000s · Web & Pop",
+            "Vaporwave · Mall & Mirage",
+            "VHS · CRT & Glitch"
+    };
+    private static final int[] PAIRINGS={
+            42,43,44,45,43,42,45,44,43,45,42,44,
+            46,47,48,49,46,48,47,49,46,48,47,49,
+            50,51,52,53,50,52,51,53,50,51,52,53,
+            54,55,56,57,54,57,56,55,54,57,55,56,
+            58,59,60,61,59,58,61,60,58,61,59,60,
+            62,63,64,65,62,64,65,63,62,64,63,65,
+            66,67,68,69,66,67,68,69,67,68,66,69,
+            70,71,72,73,70,71,72,73,70,71,72,73
+    };
+    /** New collections are appended so all previous palette and effect IDs stay stable. */
+    public static Design applyLook(Design d,int palette) {
+        if(palette<CLASSIC_COUNT || palette>=PALETTE_NAMES.length)throw new IllegalArgumentException("Unknown look");
+        return applyGradientPreset(applyPalette(d,palette),PAIRINGS[palette-CLASSIC_COUNT]);
+    }
     public static Design applyGradientPreset(Design d,int index) {
         int[] e=EFFECTS[clamp(index,0,EFFECTS.length-1)];
         return d.with(FILL_GRADIENT,1).with(GRADIENT_MODE,e[0]).with(DIRECTION,e[1])
@@ -726,28 +1032,87 @@ public final class HomeHeaderSurface {
         float inset = Math.min(CAPSULE_INSET_DP * dp, (right-left)/4f);
         int color = designColor(d,surface,accent);
         paint.setShader(null); paint.setStyle(Paint.Style.FILL);
+        if(d.style==AQUA) {
+            RectF panel=new RectF(left+inset,Math.max(rowTop,top)+2*dp,right-inset,Math.min(rowBottom,bottom)-2*dp);
+            if(panel.width()<40*dp || panel.height()<16*dp)return;
+            float radius=Math.min(panel.height()/2,d.radius*dp);
+            rounded(c,paint,panel,radius,dp,d,color,surface,accent);
+            float y=panel.top,x=panel.left,h=panel.height(),r=panel.right;
+            int strength=d.opacity;
+            if(d.usesGradient())strength=Math.max(strength,d.endOpacity);
+            paint.setColor(Color.WHITE);
+            paint.setShader(new LinearGradient(x,y,x,y+h,new int[]{tint(Color.WHITE,strength*2/3),
+                    tint(Color.WHITE,strength/8),0, tint(Color.BLACK,strength/4),tint(Color.WHITE,strength/3)},
+                    new float[]{0,.39f,.43f,.82f,1},Shader.TileMode.CLAMP));
+            c.drawRoundRect(panel,radius,radius,paint);
+            paint.setShader(null);
+            float start=x+radius+dp,end=r-radius-dp;
+            if(end>start) {
+                paint.setColor(tint(Color.WHITE,strength*3/4));
+                c.drawRoundRect(new RectF(start,y+2*dp,end,y+3*dp),dp,dp,paint);
+            }
+            return;
+        }
+        if(d.style==CITY || d.style==TUNER || d.style==SUN) {
+            float b=Math.min(bottom,rowBottom+extraHeight(d)*dp);
+            float t=Math.max(Math.max(top,rowBottom-6*dp),b-d.value(EQ_HEIGHT)*dp);
+            RectF band=new RectF(left+16*dp,t,right-16*dp,b);
+            if(dp<=0 || band.width()<20*dp || band.height()<2*dp)return;
+            float w=band.width(),height=band.height(),pitch=d.value(EQ_PITCH)*dp;
+            Path path=new Path();
+            if(d.style==TUNER){
+                int n=Math.max(5,(int)(w/pitch)/5*5);
+                for(int i=0;i<=n;i++){
+                    float x=band.left+dp+(w-2*dp)*i/n;
+                    float tick=height*(i%10==0?.82f:i%5==0?.58f:.28f);
+                    path.addRect(new RectF(x-.5f*dp,b-tick,x+.5f*dp,b),Path.Direction.CW);
+                }
+                path.addRect(new RectF(band.left,t,band.right,t+.65f*dp),Path.Direction.CW);
+            }else if(d.style==CITY){
+                int n=Math.max(1,(int)(w/pitch));
+                path.setFillType(Path.FillType.EVEN_ODD);
+                for(int i=0;i<n;i++){
+                    float x=band.left+w*i/n,edge=band.left+w*(i+1)/n-.4f*dp;
+                    float roof=b-height*(.23f+.76f*((i*31+i*i*7+3)%23)/22f);
+                    path.addRect(new RectF(x,roof,edge,b),Path.Direction.CW);
+                    for(float y=roof+dp;y+dp<b;y+=2.6f*dp)
+                        for(float col=x+dp;col+dp<edge;col+=2.4f*dp)
+                            if(((int)((col+y)/dp)+i)%3!=0)
+                                path.addRect(new RectF(col,y,col+dp,y+dp),Path.Direction.CW);
+                }
+            }else{
+                // Elliptical sunset in horizontal slices, with a vanishing point on each side.
+                float cx=(left+right)/2,rx=Math.min(.29f*w,height*3);
+                int n=Math.max(3,(int)(height/(pitch*.6f)));
+                for(int i=0;i<n;i++){
+                    float q=(i+.5f)/n,half=rx*(float)Math.sqrt(q*(2-q));
+                    float y=t+height*i/n,th=height/n*(.96f-.58f*q);
+                    path.addRect(new RectF(cx-half,y,cx+half,y+th),Path.Direction.CW);
+                }
+                for(int i=0;i<3;i++){
+                    float y=b-height*(.08f+i*.13f),len=(w/2-rx)*(.96f-i*.2f);
+                    path.addRect(new RectF(cx-rx-len,y,cx-rx-dp,y+.05f*height),Path.Direction.CW);
+                    path.addRect(new RectF(cx+rx+dp,y,cx+rx+len,y+.05f*height),Path.Direction.CW);
+                }
+            }
+            paintShape(c,paint,dp,band,0,d,color,surface,accent,path);
+            if(d.style==TUNER){
+                float fraction=d.midpoint/100f;
+                if(motionEnabled(d)){
+                    long ms=d.value(EQ_SPEED)==1?16000L:d.value(EQ_SPEED)==2?9000L:5000L;
+                    fraction=.5f+.47f*(float)Math.sin((android.os.SystemClock.uptimeMillis()%ms)*6.2831853/ms);
+                }
+                float x=band.left+w*fraction;
+                paint.setColor(tint(resolveColor(d.borderChoice,d.borderColor,surface,accent),d.opacity));
+                c.drawRoundRect(new RectF(x-1.25f*dp,t,x+1.25f*dp,b),dp,dp,paint);
+            }
+            return;
+        }
         if(d.style>=UNDERLINE) {
             float t=Math.max(top,rowTop), b=Math.min(bottom,rowBottom);
             if(b-t<16*dp || right-left<=40*dp || dp<=0)return;
             if(d.style==COMPACT) {
                 rounded(c,paint,new RectF(left,t+2*dp,right,b-2*dp),0,dp,d,color,surface,accent);
-                return;
-            }
-            if(d.style==PANEL) {
-                if(right-left<80*dp)return;
-                float radius=Math.min((b-t)/2-dp,22*dp);
-                float center=avatarX;
-                if(center<left+radius || center>right-radius)center=rtl?right-40*dp:left+40*dp;
-                float cy=(t+b)/2, outer=center+(rtl?-1:1)*(radius+4*dp);
-                RectF track=new RectF(rtl?left+inset:outer,cy-9*dp,rtl?outer:right-inset,cy+9*dp);
-                rounded(c,paint,track,9*dp,dp,d,color,surface,accent);
-                Path grooves=new Path();
-                grooves.setFillType(Path.FillType.EVEN_ODD);
-                for(int i=0;i<4;i++){
-                    float rr=radius-i*1.8f*dp;
-                    grooves.addRoundRect(new RectF(center-rr,cy-rr,center+rr,cy+rr),rr,rr,Path.Direction.CW);
-                }
-                paintShape(c,paint,dp,new RectF(center-radius,cy-radius,center+radius,cy+radius),0,d,color,surface,accent,grooves);
                 return;
             }
             float w=Math.min(4,d.lineWidth)*dp/2;
@@ -766,27 +1131,6 @@ public final class HomeHeaderSurface {
                     float x=box.left+(i+.5f)*pitch, half=Math.min(pitch*.42f,.45f*dp+w*.75f);
                     float height=barLevel(i,n,d.value(EQ_PATTERN),phase)*box.height();
                     path.addRoundRect(new RectF(x-half,box.bottom-height,x+half,box.bottom),half,half,Path.Direction.CW);
-                }
-            } else if(d.style==RAILS) {
-                // Two out-of-phase traces, built as filled strips to share one shader.
-                for(int sign:new int[]{-1,1}) {
-                    for(int j=0;j<=160;j++) {
-                        int k=j<=80?j:160-j;
-                        float x=box.left+box.width()*k/80f;
-                        float y=b-3*dp+sign*1.9f*dp*(float)(Math.sin(k*.55)*Math.cos(k*.14));
-                        if(j==0)path.moveTo(x,y-w/2);else path.lineTo(x,y+(j<=80?-w:w)/2);
-                    }
-                    path.close();
-                }
-            } else {
-                box=new RectF(left+6*dp,t+dp,right-6*dp,b-dp);
-                for(int j=0;j<2;j++)for(int i=0;i<3;i++){
-                    float y=j==0?box.top+i*2*dp:box.bottom-i*2*dp-w;
-                    for(int k=0;k<9;k++){
-                        int seed=(k*13+i*7+j*5)%17;
-                        float x=box.left+box.width()*(k+seed*.024f)/9f;
-                        path.addRect(new RectF(x,y,x+box.width()*(.18f+.024f*seed)/9f,y+w),Path.Direction.CW);
-                    }
                 }
             }
             paintShape(c,paint,dp,box,0,d,color,surface,accent,path);
@@ -821,10 +1165,10 @@ public final class HomeHeaderSurface {
 
     private static final int[] LEVELS={2,3,5,3,1,2,4,6,4,3,2,1,3,4,2,3,5,6,3};
     public static int extraHeight(Design d) {
-        return d.style==UNDERLINE?Math.max(0,d.value(EQ_HEIGHT)-6):0;
+        return (d.style==UNDERLINE || d.style==CITY || d.style==SUN || d.style==TUNER)?Math.max(0,d.value(EQ_HEIGHT)-6):0;
     }
     public static boolean motionEnabled(Design d) {
-        return d.style==UNDERLINE && d.value(EQ_SPEED)>0 &&
+        return (d.style==UNDERLINE || d.style==TUNER) && d.value(EQ_SPEED)>0 &&
                 (Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled());
     }
     static float barLevel(int i,int n,int pattern,float phase) {
@@ -853,7 +1197,7 @@ public final class HomeHeaderSurface {
             android.graphics.Rect b = getBounds();
             float center=b.left;
             boolean rtl=false;
-            if((design.style==PILLS || design.style==PANEL) && faceId!=0 && v.getParent() instanceof View) {
+            if(design.style==PILLS && faceId!=0 && v.getParent() instanceof View) {
                 View face=v.findViewById(faceId);
                 if(face!=null && face.isShown() && face.getWidth()>0) {
                     face.getLocationInWindow(faceLocation);
