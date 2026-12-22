@@ -21,6 +21,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
+import app.spicetify.extension.spotify.theme.ThemeBackground.Effects;
 import app.spicetify.extension.spotify.theme.HomeHeaderSurface;
 import static app.spicetify.extension.spotify.theme.HomeHeaderSurface.*;
 import android.widget.EditText;
@@ -56,8 +57,12 @@ final class VisualFreedomStudio {
         final Preview preview;
         final LinearLayout controls;
         ThemeBackground.Adjustments draft;
-        Bitmap source, blurred;
-        int blurredStrength = -1;
+        Bitmap source, processed;
+        final Effects initialFx;
+        Effects fx, renderedFx;
+        boolean renderedBlur;
+        int renderedStrength;
+        java.util.concurrent.Future<?> task;
         boolean closed, before;
         int generation;
         Runnable pending;
@@ -68,9 +73,9 @@ final class VisualFreedomStudio {
             this.activity = activity; this.headerOnly = headerOnly;
             presets = headerOnly ? HomeHeaderSurface.loadPresets(activity) : new java.util.TreeMap<>();
             originalHeader = HomeHeaderSurface.load(activity); draftHeader = originalHeader;
-            if (headerOnly) for (int i = CLEAR; i <= LAST_STYLE; i++) styleDrafts[i] = HomeHeaderSurface.loadStyle(activity, i);
+            if (headerOnly) for (int i : VISIBLE_STYLES) styleDrafts[i] = HomeHeaderSurface.loadStyle(activity, i);
             original = ThemeBackground.adjustments(activity);
-            draft = original;
+            draft = original; initialFx=ThemeBackground.effects(activity); fx=initialFx;
             preview = new Preview(activity);
             preview.headerDetail = headerOnly;
             controls = SpotifyStyle.column(activity);
@@ -110,6 +115,11 @@ final class VisualFreedomStudio {
                 addAction(second, detail, true);
                 body.addView(second, actionRowParams());
             }
+            if(!headerOnly) {
+                Button solo=compactButton("Image only",false);
+                solo.setOnClickListener(view->{preview.solo=!preview.solo;solo.setText(preview.solo?"Show Home":"Image only");preview.invalidate();});
+                body.addView(solo,actionRowParams());
+            }
             ScrollView scroll = new ScrollView(activity);
             scroll.setFillViewport(false);
             scroll.setClipToPadding(true);
@@ -124,7 +134,7 @@ final class VisualFreedomStudio {
             });
             reset.setOnClickListener(v -> {
                 if (headerOnly) draftHeader = HomeHeaderSurface.defaults(draftHeader.style);
-                else draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true);
+                else { draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true); fx=Effects.preset(0); }
                 before = false; updateCompare(); buildControls(); scroll.scrollTo(0, 0); render();
             });
             buildControls();
@@ -144,7 +154,7 @@ final class VisualFreedomStudio {
             apply.setOnClickListener(v -> {
                 if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return; }
                 if (headerOnly) { styleDrafts[draftHeader.style] = draftHeader; HomeHeaderSurface.saveAll(activity, draftHeader, styleDrafts, presets); }
-                else ThemeBackground.saveAdjustments(activity, draft);
+                else ThemeBackground.saveAdjustments(activity, draft, fx);
                 PatchSettings.markRestartRequired();
                 activity.refresh();
                 dialog.dismiss();
@@ -216,6 +226,41 @@ final class VisualFreedomStudio {
         void buildControls() {
             controls.removeAllViews();
             if (headerOnly) { buildHeaderControls(); return; }
+            Button recipes=compactButton("Background effects · presets",false);
+            controls.addView(recipes,actionRowParams());
+            recipes.setOnClickListener(view->new AlertDialog.Builder(activity).setTitle("Effects · keep framing and blur")
+                    .setItems(Effects.LOOKS,(dialog,i)->{fx=Effects.preset(i);buildControls();edited();})
+                    .setNegativeButton("Cancel",null).show());
+            controls.addView(SpotifyStyle.body(activity,"Stack distortion, color and texture. Clean removes effects only. The original file stays intact."));
+            effectChoice("Distortion",Effects.WARP,Effects.WARPS);
+            if(fx.get(Effects.WARP)>0){
+                effectSlider("Distortion mix",Effects.AMOUNT);
+                if(fx.get(Effects.WARP)!=5)effectSlider("Distortion scale",Effects.SIZE);
+                else SpotifyStyle.toggleRow(controls,"Mirror right half","Switch the source side of the reflection.",fx.get(Effects.SIZE)>=50,
+                        (button,on)->{fx=fx.with(Effects.SIZE,on?100:0);edited();});
+            }
+            effectChoice("Color process",Effects.TONE,Effects.TONES);
+            if(fx.get(Effects.TONE)>0){
+                if(fx.get(Effects.TONE)<=2){
+                    Button palette=compactButton("Map · "+PALETTE_NAMES[fx.get(Effects.PALETTE)],false);
+                    controls.addView(palette,actionRowParams());
+                    palette.setOnClickListener(view->chooseCollection(false,false));
+                }
+                effectSlider("Color mix",Effects.MIX);
+            }
+            effectChoice("Texture",Effects.TEXTURE,Effects.TEXTURES);
+            if(fx.get(Effects.TEXTURE)>0){
+                effectSlider("Texture intensity",Effects.DEPTH);
+                effectSlider("Texture scale",Effects.PERIOD);
+            }
+            if(fx.get(Effects.WARP)==2 || fx.get(Effects.TEXTURE)==1 || fx.get(Effects.TEXTURE)==5){
+                Button shuffle=compactButton("New noise pattern",false);
+                controls.addView(shuffle,actionRowParams());
+                shuffle.setOnClickListener(view->{fx=fx.with(Effects.SEED,(fx.get(Effects.SEED)+31)%101);edited();});
+            }
+            effectSlider("Highlight bloom",Effects.BLOOM);
+            effectSlider("Vignette",Effects.VIGNETTE);
+            effectSlider("Top shade",Effects.SHADE);
             SpotifyStyle.toggleRow(controls, "Blur background image", "Use the same blur as the actual background.", draft.blur,
                     (button, checked) -> { draft = new ThemeBackground.Adjustments(checked, draft.strength, draft.dim, draft.opacity, draft.zoom, draft.x, draft.y, draft.singleLayer); edited(); });
             slider("Blur strength (0 = auto)", 0, 24, draft.strength, "", 0);
@@ -230,20 +275,32 @@ final class VisualFreedomStudio {
             controls.addView(SpotifyStyle.body(activity, "Sample layout, not the live Spotify page. Apply saves your edits; restart once to see the actual result."));
         }
 
+        void effectSlider(String label,int id){slider(label,0,100,fx.get(id),"%",100+id);}
+        void effectChoice(String title,int id,String[] names) {
+            Button picker=compactButton(title+" · "+names[fx.get(id)],false);
+            controls.addView(picker,actionRowParams());
+            picker.setOnClickListener(view->new AlertDialog.Builder(activity).setTitle(title)
+                    .setSingleChoiceItems(names,fx.get(id),(dialog,i)->{
+                        fx=fx.with(id,i);dialog.dismiss();buildControls();edited();
+                    }).setNegativeButton("Cancel",null).show());
+        }
         void buildHeaderControls() {
             controls.addView(SpotifyStyle.body(activity, "Header style · native filters are preserved. Each style remembers its own edits."));
             Button styleButton=compactButton("Style · "+STYLE_NAMES[draftHeader.style],false);
             controls.addView(styleButton,actionRowParams());
             styleButton.setOnClickListener(v->new AlertDialog.Builder(activity).setTitle("Header style")
-                    .setSingleChoiceItems(java.util.Arrays.copyOfRange(STYLE_NAMES,CLEAR,LAST_STYLE+1),
-                            draftHeader.style-CLEAR,(dialog,which)->{
+                    .setSingleChoiceItems(visibleNames(),
+                            visibleIndex(draftHeader.style),(dialog,which)->{
                         styleDrafts[draftHeader.style]=draftHeader;
-                        draftHeader=styleDrafts[which+CLEAR]; dialog.dismiss(); buildControls(); edited();
+                        draftHeader=styleDrafts[VISIBLE_STYLES[which]]; dialog.dismiss(); buildControls(); edited();
                     }).setNegativeButton("Cancel",null).show());
             Button manage=compactButton("Manage presets ("+presets.size()+")",false);
             controls.addView(manage,actionRowParams()); manage.setOnClickListener(v->managePresets());
             int style = draftHeader.style;
             if (style != CLEAR) {
+                Button looks=compactButton("Retro collections",false);
+                controls.addView(looks,actionRowParams());
+                looks.setOnClickListener(view->chooseCollection(true,false));
                 if(style != GRADIENT) {
                     SpotifyStyle.toggleRow(controls,"Gradient fill","Same shape and spacing, with multiple colors.",draftHeader.fillGradient,
                             (button,checked)->{
@@ -253,13 +310,13 @@ final class VisualFreedomStudio {
                 boolean gradient=draftHeader.usesGradient();
                 if(gradient) {
                     Button palette=compactButton("Color palettes",false);
-                    controls.addView(palette,actionRowParams()); palette.setOnClickListener(v->choosePalette(false));
+                    controls.addView(palette,actionRowParams()); palette.setOnClickListener(v->chooseCollection(false,false));
                     Button effects=compactButton("Gradient presets",false);
                     controls.addView(effects,actionRowParams());
                     effects.setOnClickListener(view->chooseEffect());
                     headerChoice("Gradient style",GRADIENT_MODES,draftHeader.gradientMode,GRADIENT_MODE,true);
                 }
-                String firstLabel=(style==EDITORIAL || style==UNDERLINE || style==RAILS || style==CAPS)?"Line color":"Surface color";
+                String firstLabel=(style==EDITORIAL || style==UNDERLINE)?"Line color":"Surface color";
                 String lastLabel="End";
                 if(gradient) {
                     if(draftHeader.gradientMode==REFLECTED_GRADIENT){firstLabel="Center color";lastLabel="Edge";}
@@ -294,9 +351,9 @@ final class VisualFreedomStudio {
                     headerSlider(midpointLabel,5,95,draftHeader.midpoint,"%",MIDPOINT);
                     controls.addView(SpotifyStyle.body(activity,"Theme at later stops inherits the first color. Each custom color and opacity can be edited separately."));
                 }
-                if (style == FLOATING || style == SOLID || style == PILLS || style == COMPACT || style==PANEL) {
+                if (style == FLOATING || style == SOLID || style == PILLS || style == COMPACT || style == AQUA) {
 
-                    if (style == FLOATING) headerSlider("Corner radius", 0, 22, Math.min(draftHeader.radius,22), " dp", RADIUS);
+                    if (style == FLOATING || style==AQUA) headerSlider("Corner radius", 0, 22, Math.min(draftHeader.radius,22), " dp", RADIUS);
                     SpotifyStyle.toggleRow(controls, "Outline", "Independent from the surface fill.", draftHeader.outline,
                             (button, checked) -> { draftHeader = draftHeader.with(OUTLINE,checked?1:0); buildControls(); edited(); });
                     if (draftHeader.outline) {
@@ -320,7 +377,7 @@ final class VisualFreedomStudio {
                     headerChoice("Glow style",LIGHT_MODES,mode,LIGHT_MODE,true);
                     Button lightPalette=compactButton("Glow palettes",false);
                     controls.addView(lightPalette,actionRowParams());
-                    lightPalette.setOnClickListener(view->choosePalette(true));
+                    lightPalette.setOnClickListener(view->chooseCollection(false,true));
                     if(mode==3) {
                         controls.addView(SpotifyStyle.body(activity,"Uses the fill colors and effect, with independent light intensity. Enable Gradient fill to edit them."));
                     } else {
@@ -336,20 +393,29 @@ final class VisualFreedomStudio {
                     headerSlider("Glow intensity",0,100,draftHeader.value(GLOW_POWER),"%",GLOW_POWER);
                     headerSlider("Glow reach",1,10,draftHeader.value(GLOW_SIZE)," dp",GLOW_SIZE);
                 }
+                if(style==CITY || style==TUNER || style==SUN) {
+                    headerSlider("Band height",6,24,Math.max(6,draftHeader.value(EQ_HEIGHT))," dp",EQ_HEIGHT);
+                    headerSlider(style==CITY?"Building width":style==TUNER?"Tick spacing":"Stripe spacing",3,10,draftHeader.value(EQ_PITCH)," dp",EQ_PITCH);
+                    if(style==TUNER) {
+                        headerChoice("Needle motion",EQ_SPEEDS,draftHeader.value(EQ_SPEED),EQ_SPEED,true);
+                        headerColorControl("Needle color",BORDER_CHOICE,BORDER_COLOR,draftHeader.borderChoice,draftHeader.borderColor);
+                    }
+                }
                 if(style==UNDERLINE) {
                     headerChoice("Pattern",EQ_PATTERNS,draftHeader.value(EQ_PATTERN),EQ_PATTERN,false);
                     headerChoice("Motion",EQ_SPEEDS,draftHeader.value(EQ_SPEED),EQ_SPEED,false);
                     headerSlider("Peak height",4,24,draftHeader.value(EQ_HEIGHT)," dp",EQ_HEIGHT);
                     headerSlider("Bar spacing",3,10,draftHeader.value(EQ_PITCH)," dp",EQ_PITCH);
                 }
-                if (style == EDITORIAL || style == UNDERLINE || style==RAILS || style==CAPS) headerSlider(style==UNDERLINE?"Bar weight":style==RAILS?"Wave weight":"Line weight",1,4,Math.min(draftHeader.lineWidth,4),style==UNDERLINE || style==RAILS?"":" dp",LINE_WIDTH);
+                if (style == EDITORIAL || style == UNDERLINE) headerSlider(style==UNDERLINE?"Bar weight":"Line weight",1,4,Math.min(draftHeader.lineWidth,4),style==UNDERLINE?"":" dp",LINE_WIDTH);
             }
             controls.addView(SpotifyStyle.body(activity,style == PILLS ? "Separate surfaces for your profile and the filter group."
                     : style == UNDERLINE ? "Decorative motion only. No microphone or playback access."
+                    : style == AQUA ? "Glossy molded glass with a narrow highlight."
+                    : style == TUNER ? "Decorative FM scale. A stationary needle follows the gradient midpoint."
+                    : style == CITY ? "Window cutouts reveal your wallpaper."
+                    : style == SUN ? "Striped sun and a receding horizon."
                     : style == COMPACT ? "A flowing ribbon behind the filters."
-                    : style == PANEL ? "Record grooves around the profile and a narrow spindle through the filters."
-                    : style == RAILS ? "Two interwoven waveforms below the filters."
-                    : style == CAPS ? "Offset tracking lines inspired by VHS playback."
                     : style == EDITORIAL
                     ? "Line aligned with the Home cards, below the filters."
                     : "Automatic filter spacing. Scroll horizontally if more filters are available."));
@@ -377,16 +443,30 @@ final class VisualFreedomStudio {
         int draftHeaderValue(int field) {
             return draftHeader.value(field);
         }
-        void chooseEffect() {
+        void chooseCollection(boolean paired,boolean glow) {
+            String[] categories=java.util.Arrays.copyOf(COLLECTIONS,COLLECTIONS.length+(paired?0:1));
+            if(!paired)categories[COLLECTIONS.length]="Original palettes · 74";
+            new AlertDialog.Builder(activity).setTitle(paired?"Retro · colors + effect":glow?"Glow palettes":"Color palettes")
+                    .setItems(categories,(dialog,i)->{
+                        int first=i==COLLECTIONS.length?0:CLASSIC_COUNT+i*COLLECTION_SIZE;
+                        int last=i==COLLECTIONS.length?CLASSIC_COUNT:first+COLLECTION_SIZE;
+                        if(paired)chooseSamples(first,last,categories[i]);
+                        else choosePalette(glow,first,last,categories[i]);
+                    }).setNegativeButton("Cancel",null).show();
+        }
+        void chooseEffect() { chooseSamples(-1,0,"Gradient presets · keep colors"); }
+        void chooseSamples(int first,int last,String title) {
+            boolean paired=first>=0;
+            String[] labels=paired?java.util.Arrays.copyOfRange(PALETTE_NAMES,first,last):GRADIENT_PRESETS;
             int surface=SpotifyStyle.surface(), accent=SpotifyStyle.accent();
             int width=SpotifyStyle.dp(activity,86), height=SpotifyStyle.dp(activity,20);
             float[] corners=new float[8];
             java.util.Arrays.fill(corners,height/2f);
             android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<String>(
-                    activity,android.R.layout.simple_list_item_1,GRADIENT_PRESETS) {
+                    activity,android.R.layout.simple_list_item_1,labels) {
                 @Override public View getView(int position,View convertView,android.view.ViewGroup parent) {
                     TextView label=(TextView)super.getView(position,convertView,parent);
-                    HomeHeaderSurface.Design sample=HomeHeaderSurface.applyGradientPreset(draftHeader,position);
+                    HomeHeaderSurface.Design sample=paired?applyLook(draftHeader,first+position):HomeHeaderSurface.applyGradientPreset(draftHeader,position);
                     android.graphics.drawable.ShapeDrawable strip=new android.graphics.drawable.ShapeDrawable(
                             new android.graphics.drawable.shapes.RoundRectShape(corners,null,null));
                     strip.setBounds(0,0,width,height);
@@ -397,20 +477,22 @@ final class VisualFreedomStudio {
                     return label;
                 }
             };
-            new AlertDialog.Builder(activity).setTitle("Gradient presets · keep colors")
-                    .setAdapter(adapter,(dialog,index)->{
-                        draftHeader=HomeHeaderSurface.applyGradientPreset(draftHeader,index);
+            AlertDialog.Builder sampleDialog=new AlertDialog.Builder(activity).setTitle(title);
+            if(paired)sampleDialog.setNeutralButton("Collections",(dialog,which)->chooseCollection(true,false));
+            sampleDialog.setAdapter(adapter,(dialog,index)->{
+                        draftHeader=paired?applyLook(draftHeader,first+index):HomeHeaderSurface.applyGradientPreset(draftHeader,index);
                         buildControls(); edited();
                     }).setNegativeButton("Cancel",null).show();
         }
-        void choosePalette(boolean glow) {
+        void choosePalette(boolean glow,int first,int last,String title) {
             // A palette previews in the editor immediately; Cancel of the main studio
             // still discards all changes. The palette never changes layout or outline.
             android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<String>(
-                    activity,android.R.layout.simple_list_item_1,PALETTE_NAMES) {
+                    activity,android.R.layout.simple_list_item_1,java.util.Arrays.copyOfRange(PALETTE_NAMES,first,last)) {
                 @Override public View getView(int position,View convertView,android.view.ViewGroup parent) {
                     TextView text=(TextView)super.getView(position,convertView,parent);
-                    int[] stops=HomeHeaderSurface.paletteColors(position);
+                    int[] stops=HomeHeaderSurface.paletteColors(first+position);
+                    if(!headerOnly && fx.get(Effects.TONE)==1)stops=new int[]{stops[0],stops[stops.length-1]};
                     if(glow)stops=new int[]{stops[0],stops[stops.length/2],stops[stops.length-1]};
                     android.graphics.drawable.GradientDrawable strip=new android.graphics.drawable.GradientDrawable(
                             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,stops);
@@ -421,9 +503,11 @@ final class VisualFreedomStudio {
                     return text;
                 }
             };
-            new AlertDialog.Builder(activity).setTitle(glow?"Glow · 3 colors":"Palettes · 3–5 colors")
+            new AlertDialog.Builder(activity).setTitle(title)
+                    .setNeutralButton("Collections",(dialog,which)->chooseCollection(false,glow))
                     .setAdapter(adapter,(dialog,which)->{
-                        draftHeader=glow?HomeHeaderSurface.glowPalette(draftHeader,which):HomeHeaderSurface.applyPalette(draftHeader,which);
+                        if(!headerOnly)fx=fx.with(Effects.PALETTE,first+which);
+                        else draftHeader=glow?HomeHeaderSurface.glowPalette(draftHeader,first+which):HomeHeaderSurface.applyPalette(draftHeader,first+which);
                         buildControls(); edited();
                     }).setNegativeButton("Cancel",null).show();
         }
@@ -604,6 +688,7 @@ final class VisualFreedomStudio {
                     int v = progress + min;
                     label.setText(title + ": " + v + suffix);
                     if (!fromUser) return;
+                    if(field>=100){fx=fx.with(field-100,v);edited();return;}
                     draft = new ThemeBackground.Adjustments(draft.blur, field == 0 ? v : draft.strength,
                             field == 1 ? v : draft.dim, field == 2 ? v : draft.opacity, field == 3 ? v : draft.zoom,
                             field == 4 ? v : draft.x, field == 5 ? v : draft.y, draft.singleLayer);
@@ -621,25 +706,26 @@ final class VisualFreedomStudio {
             int ticket = ++generation;
             if (pending != null) main.removeCallbacks(pending);
             if (source == null) { preview.invalidate(); return; }
-            if (!value.blur || blurredStrength == value.strength) {
-                preview.setImage(value.blur ? blurred : source, value);
-                return;
+            Effects chosen=before?initialFx:fx;
+            if(task!=null)task.cancel(true);
+            if(!value.blur && !chosen.active()){preview.setImage(source,value);return;}
+            if(processed!=null && renderedFx==chosen && renderedBlur==value.blur && renderedStrength==value.strength){
+                preview.setImage(processed,value);return;
             }
-            // Keep the most recent image while the worker computes a new blur. Debounce fast drags.
-            preview.setImage(blurred != null ? blurred : source, value);
-            preview.message = "Updating blur…";
+            preview.setImage(processed!=null?processed:source,value);
+            preview.message="Rendering effects…";
             preview.invalidate();
-            Bitmap input = source;
-            pending = () -> worker.execute(() -> {
-                Bitmap output = null;
-                try { output = ThemeBackground.previewBlur(input, value.strength); }
-                catch (RuntimeException | OutOfMemoryError ignored) { }
-                final Bitmap result = output;
-                main.post(() -> {
-                    if (closed || ticket != generation) return;
-                    if (result == null) { preview.message = "Blur preview unavailable"; preview.invalidate(); return; }
-                    blurred = result; blurredStrength = value.strength;
-                    preview.setImage(result, value);
+            Bitmap input=source;
+            pending=()->task=worker.submit(()->{
+                Bitmap output=null;
+                try { output=ThemeBackground.processImage(input,value,chosen); }
+                catch(RuntimeException | OutOfMemoryError ignored){ }
+                final Bitmap result=output;
+                main.post(()->{
+                    if(closed || ticket!=generation)return;
+                    if(result==null){preview.message="Preview unavailable";preview.invalidate();return;}
+                    processed=result;renderedFx=chosen;renderedBlur=value.blur;renderedStrength=value.strength;
+                    preview.setImage(result,value);
                 });
             });
             main.postDelayed(pending, 110);
@@ -650,7 +736,7 @@ final class VisualFreedomStudio {
             if (pending != null) main.removeCallbacks(pending);
             worker.shutdownNow();
             // Bitmaps may still be in use by the worker or hardware canvas; let GC release them.
-            source = null; blurred = null; preview.image = null;
+            source = null; processed = null; preview.image = null;
         }
     }
 
@@ -661,7 +747,7 @@ final class VisualFreedomStudio {
         ThemeBackground.Adjustments value;
         HomeHeaderSurface.Design header;
         String message = "Loading image…";
-        boolean headerDetail;
+        boolean headerDetail,solo;
         Preview(Context context) { super(context); setContentDescription("Background preview with sample Spotify Home layout"); }
         void setImage(Bitmap bitmap, ThemeBackground.Adjustments options) {
             value = options;
@@ -685,7 +771,7 @@ final class VisualFreedomStudio {
             c.save(); c.translate((getWidth() - w) / 2f, (getHeight() - h) / 2f);
             c.clipRect(0, 0, w, h); c.scale(scale, scale);
             if (image != null) { image.setBounds(0, 0, Math.round(logicalWidth), Math.round(logicalHeight)); image.draw(c); }
-            if (value != null && image != null) {
+            if (!solo && value != null && image != null) {
                 int accent = SpotifyStyle.accent(), surface = SpotifyStyle.surface();
                 HomeHeaderSurface.Design hd = header == null ? HomeHeaderSurface.load(getContext()) : header;
                 final float status = 36f, row = 48f, headerBottom = status + row + extraHeight(hd);
