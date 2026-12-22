@@ -340,8 +340,6 @@ public class ThemeSettingsTest {
                 View editor = studio.getWindow().getDecorView();
                 assertEquals(1, all(editor, ScrollView.class).size());
                 assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
-                // 1.7 moved the choices into a single-choice dialog. Inspect its
-                // adapter so the assertion also covers rows outside the viewport.
                 button(studio, "Style · Clear").performClick();
                 Dialog picker = ShadowDialog.getLatestDialog();
                 try {
@@ -355,11 +353,12 @@ public class ThemeSettingsTest {
                         styles.add(adapter.getItem(i).toString());
                     }
                     assertEquals(List.of("Clear", "Floating capsule", "Soft gradient", "Editorial line",
-                            "Solid", "Floating Pills", "Underline", "Compact Toolbar"), styles);
-                    int index = styles.indexOf("Floating Pills");
+                            "Solid", "Floating Pills", "Underline", "Compact Toolbar",
+                            "Inset Panel", "Twin Rails", "Side Caps"), styles);
+                    int index = styles.indexOf("Side Caps");
                     assertTrue(list.performItemClick(adapter.getView(index, null, list),
                             index, adapter.getItemId(index)));
-                    assertNotNull(button(studio, "Style · Floating Pills"));
+                    assertNotNull(button(studio, "Style · Side Caps"));
                 } finally { picker.dismiss(); }
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
