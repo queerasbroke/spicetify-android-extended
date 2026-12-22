@@ -18,8 +18,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.RadioGroup;
-import android.widget.RadioButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import app.spicetify.extension.spotify.theme.ThemeBackground;
@@ -52,7 +50,7 @@ final class VisualFreedomStudio {
         final HomeHeaderSurface.Design originalHeader;
         HomeHeaderSurface.Design draftHeader;
         final Map<String,HomeHeaderSurface.Design> presets;
-        final HomeHeaderSurface.Design[] styleDrafts = new HomeHeaderSurface.Design[HomeHeaderSurface.SOLID + 1];
+        final HomeHeaderSurface.Design[] styleDrafts = new HomeHeaderSurface.Design[HomeHeaderSurface.LAST_STYLE + 1];
         final Handler main = new Handler(Looper.getMainLooper());
         final ExecutorService worker = Executors.newSingleThreadExecutor();
         final Preview preview;
@@ -70,7 +68,7 @@ final class VisualFreedomStudio {
             this.activity = activity; this.headerOnly = headerOnly;
             presets = headerOnly ? HomeHeaderSurface.loadPresets(activity) : new java.util.TreeMap<>();
             originalHeader = HomeHeaderSurface.load(activity); draftHeader = originalHeader;
-            if (headerOnly) for (int i = CLEAR; i <= SOLID; i++) styleDrafts[i] = HomeHeaderSurface.loadStyle(activity, i);
+            if (headerOnly) for (int i = CLEAR; i <= LAST_STYLE; i++) styleDrafts[i] = HomeHeaderSurface.loadStyle(activity, i);
             original = ThemeBackground.adjustments(activity);
             draft = original;
             preview = new Preview(activity);
@@ -234,54 +232,126 @@ final class VisualFreedomStudio {
 
         void buildHeaderControls() {
             controls.addView(SpotifyStyle.body(activity, "Header style · native filters are preserved. Each style remembers its own edits."));
-            RadioGroup styles = new RadioGroup(activity);
-            styles.setOrientation(LinearLayout.VERTICAL);
-            for (int i = CLEAR; i <= SOLID; i++) {
-                RadioButton radio = new RadioButton(activity); radio.setId(View.generateViewId());
-                radio.setText(STYLE_NAMES[i]); SpotifyStyle.style(radio);
-                styles.addView(radio); if (i == draftHeader.style) styles.check(radio.getId());
-            }
-            controls.addView(styles);
-            Button manage = compactButton("Manage presets (" + presets.size() + ")",false);
-            controls.addView(manage, actionRowParams()); manage.setOnClickListener(v->managePresets());
-            styles.setOnCheckedChangeListener((g, id) -> {
-                View v = g.findViewById(id); if (v == null) return;
-                int index = g.indexOfChild(v) + CLEAR; if (index < CLEAR || index > SOLID) return;
-                styleDrafts[draftHeader.style] = draftHeader;
-                draftHeader = styleDrafts[index]; buildControls(); edited();
-            });
+            Button styleButton=compactButton("Style · "+STYLE_NAMES[draftHeader.style],false);
+            controls.addView(styleButton,actionRowParams());
+            styleButton.setOnClickListener(v->new AlertDialog.Builder(activity).setTitle("Header style")
+                    .setSingleChoiceItems(java.util.Arrays.copyOfRange(STYLE_NAMES,CLEAR,LAST_STYLE+1),
+                            draftHeader.style-CLEAR,(dialog,which)->{
+                        styleDrafts[draftHeader.style]=draftHeader;
+                        draftHeader=styleDrafts[which+CLEAR]; dialog.dismiss(); buildControls(); edited();
+                    }).setNegativeButton("Cancel",null).show());
+            Button manage=compactButton("Manage presets ("+presets.size()+")",false);
+            controls.addView(manage,actionRowParams()); manage.setOnClickListener(v->managePresets());
             int style = draftHeader.style;
             if (style != CLEAR) {
-                headerColorControl(style == GRADIENT ? "Start color" : "Surface color", COLOR_CHOICE, CUSTOM_COLOR, draftHeader.colorChoice, draftHeader.customColor);
-                headerSlider(style == GRADIENT ? "Start opacity" : "Surface opacity", 0, 100, draftHeader.opacity, "%", OPACITY);
-                if (style == FLOATING || style == SOLID) {
+                if(style != GRADIENT) {
+                    SpotifyStyle.toggleRow(controls,"Gradient fill","Same shape and spacing, with multiple colors.",draftHeader.fillGradient,
+                            (button,checked)->{
+                                draftHeader=draftHeader.with(FILL_GRADIENT,checked?1:0); buildControls(); edited();
+                            });
+                }
+                boolean gradient=draftHeader.usesGradient();
+                if(gradient) {
+                    Button palette=compactButton("Color palettes",false);
+                    controls.addView(palette,actionRowParams()); palette.setOnClickListener(v->choosePalette());
+                    headerChoice("Gradient style",GRADIENT_MODES,draftHeader.gradientMode,GRADIENT_MODE,true);
+                }
+                String firstLabel=(style==EDITORIAL || style==UNDERLINE)?"Line color":"Surface color";
+                String lastLabel="End";
+                if(gradient) {
+                    if(draftHeader.gradientMode==REFLECTED_GRADIENT){firstLabel="Center color";lastLabel="Edge";}
+                    else if(draftHeader.gradientMode==RADIAL_GRADIENT){firstLabel="Glow color";lastLabel="Outer";}
+                    else firstLabel="Start color";
+                }
+                headerColorControl(firstLabel,COLOR_CHOICE,CUSTOM_COLOR,draftHeader.colorChoice,draftHeader.customColor);
+                headerSlider(firstLabel.replace("color","opacity"),0,100,draftHeader.opacity,"%",OPACITY);
+                if (gradient) {
+                    SpotifyStyle.toggleRow(controls,"Third color","Independent middle stop and opacity.",draftHeader.middleEnabled,
+                            (button,checked)->{draftHeader=draftHeader.with(MIDDLE_ENABLED,checked?1:0); buildControls(); edited();});
+                    if(draftHeader.middleEnabled) {
+                        headerColorControl("Middle color",MIDDLE_CHOICE,MIDDLE_COLOR,draftHeader.middleChoice,draftHeader.middleColor);
+                        headerSlider("Middle opacity",0,100,draftHeader.middleOpacity,"%",MIDDLE_OPACITY);
+                    }
+                    headerColorControl(lastLabel+" color",END_CHOICE,END_COLOR,draftHeader.endChoice,draftHeader.endColor);
+                    headerSlider(lastLabel+" opacity",0,100,draftHeader.endOpacity,"%",END_OPACITY);
+                    if(draftHeader.gradientMode==RADIAL_GRADIENT) {
+                        headerChoice("Glow origin",GLOW_ORIGINS,draftHeader.glowOrigin,GLOW_ORIGIN,false);
+                    } else {
+                        headerChoice("Direction",DIRECTIONS,draftHeader.direction,DIRECTION,false);
+                    }
+                    String midpointLabel=draftHeader.gradientMode==REFLECTED_GRADIENT?"Reflection balance":
+                            draftHeader.gradientMode==RADIAL_GRADIENT?"Glow transition":
+                            draftHeader.gradientMode==SPLIT_GRADIENT?"Split position":"Transition midpoint";
+                    headerSlider(midpointLabel,5,95,draftHeader.midpoint,"%",MIDPOINT);
+                    controls.addView(SpotifyStyle.body(activity,"Theme at later stops inherits the first color. Each custom color and opacity can be edited separately."));
+                }
+                if (style == FLOATING || style == SOLID || style == PILLS || style == COMPACT) {
                     if (style == FLOATING) headerSlider("Corner radius", 0, 22, Math.min(draftHeader.radius,22), " dp", RADIUS);
                     SpotifyStyle.toggleRow(controls, "Outline", "Independent from the surface fill.", draftHeader.outline,
                             (button, checked) -> { draftHeader = draftHeader.with(OUTLINE,checked?1:0); buildControls(); edited(); });
                     if (draftHeader.outline) {
-                        headerColorControl("Outline color", BORDER_CHOICE, BORDER_COLOR, draftHeader.borderChoice,draftHeader.borderColor);
-                        headerSlider("Outline opacity",0,100,draftHeader.borderOpacity,"%",BORDER_OPACITY);
+                        SpotifyStyle.toggleRow(controls,"Gradient outline","Two independent colors along the existing border.",draftHeader.outlineGradient,
+                                (button,checked)->{draftHeader=draftHeader.with(OUTLINE_GRADIENT,checked?1:0);buildControls();edited();});
+                        headerColorControl(draftHeader.outlineGradient?"Outline start color":"Outline color", BORDER_CHOICE, BORDER_COLOR, draftHeader.borderChoice,draftHeader.borderColor);
+                        headerSlider(draftHeader.outlineGradient?"Outline start opacity":"Outline opacity",0,100,draftHeader.borderOpacity,"%",BORDER_OPACITY);
+                        if(draftHeader.outlineGradient) {
+                            headerColorControl("Outline end color",BORDER_END_CHOICE,BORDER_END_COLOR,draftHeader.borderEndChoice,draftHeader.borderEndColor);
+                            headerSlider("Outline end opacity",0,100,draftHeader.borderEndOpacity,"%",BORDER_END_OPACITY);
+                            headerChoice("Outline direction",DIRECTIONS,draftHeader.borderDirection,BORDER_DIRECTION,false);
+                        }
                         headerSlider("Outline thickness",0,4,Math.min(draftHeader.borderWidth,4)," dp",BORDER_WIDTH);
                     }
                 }
-                if (style == GRADIENT) {
-                    headerColorControl("End color", END_CHOICE, END_COLOR, draftHeader.endChoice,draftHeader.endColor);
-                    controls.addView(SpotifyStyle.body(activity,"Theme at the end follows the start color; choose Custom HEX for a separate color."));
-                    headerSlider("End opacity",0,100,draftHeader.endOpacity,"%",END_OPACITY);
-                    Button direction = compactButton("Direction: " + DIRECTIONS[draftHeader.direction],false);
-                    controls.addView(direction, actionRowParams());
-                    direction.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle("Gradient direction")
-                            .setSingleChoiceItems(DIRECTIONS,draftHeader.direction,(dialog,which)->{
-                                draftHeader = draftHeader.with(DIRECTION,which); direction.setText("Direction: "+DIRECTIONS[which]); dialog.dismiss(); edited();
-                            }).setNegativeButton("Cancel",null).show());
-                    headerSlider("Transition midpoint",5,95,draftHeader.midpoint,"%",MIDPOINT);
-                }
-                if (style == EDITORIAL) headerSlider("Line thickness",1,4,Math.min(draftHeader.lineWidth,4)," dp",LINE_WIDTH);
+                if (style == EDITORIAL || style == UNDERLINE) headerSlider("Line thickness",1,4,Math.min(draftHeader.lineWidth,4)," dp",LINE_WIDTH);
             }
-            controls.addView(SpotifyStyle.body(activity,style == EDITORIAL
+            controls.addView(SpotifyStyle.body(activity,style == PILLS ? "Separate surfaces for your profile and the filter group."
+                    : style == UNDERLINE ? "Underline below the filter group, leaving the profile clear."
+                    : style == COMPACT ? "A narrow band behind the filters with a clear status area."
+                    : style == EDITORIAL
                     ? "Line aligned with the Home cards, below the filters."
                     : "Automatic filter spacing. Scroll horizontally if more filters are available."));
             controls.addView(SpotifyStyle.body(activity,"Sample of the Home header, not a screenshot. Apply saves style edits and preset changes; Cancel discards them. Load a preset and save under a new name to duplicate it. Restart to see the real layout."));
+        }
+
+        void headerChoice(String title,String[] options,int current,int field,boolean rebuild) {
+            Button button=compactButton(title+": "+options[current],false);
+            controls.addView(button,actionRowParams());
+            button.setOnClickListener(v->new AlertDialog.Builder(activity).setTitle(title)
+                    .setSingleChoiceItems(options,draftHeaderValue(field),(dialog,which)->{
+                        draftHeader=draftHeader.with(field,which); dialog.dismiss();
+                        if(rebuild) buildControls(); else button.setText(title+": "+options[which]);
+                        edited();
+                    }).setNegativeButton("Cancel",null).show());
+        }
+        int draftHeaderValue(int field) {
+            switch(field) {
+                case GRADIENT_MODE:return draftHeader.gradientMode;
+                case GLOW_ORIGIN:return draftHeader.glowOrigin;
+                case BORDER_DIRECTION:return draftHeader.borderDirection;
+                default:return draftHeader.direction;
+            }
+        }
+        void choosePalette() {
+            // A palette previews in the editor immediately; Cancel of the main studio
+            // still discards all changes. The palette never changes layout or outline.
+            android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<String>(
+                    activity,android.R.layout.simple_list_item_1,PALETTE_NAMES) {
+                @Override public View getView(int position,View convertView,android.view.ViewGroup parent) {
+                    TextView text=(TextView)super.getView(position,convertView,parent);
+                    android.graphics.drawable.GradientDrawable strip=new android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,HomeHeaderSurface.paletteColors(position));
+                    strip.setCornerRadius(SpotifyStyle.dp(activity,6));
+                    strip.setBounds(0,0,SpotifyStyle.dp(activity,68),SpotifyStyle.dp(activity,24));
+                    text.setCompoundDrawablesRelative(null,null,strip,null);
+                    text.setCompoundDrawablePadding(SpotifyStyle.dp(activity,12));
+                    return text;
+                }
+            };
+            new AlertDialog.Builder(activity).setTitle("Color palettes · 3 matching opacities")
+                    .setAdapter(adapter,(dialog,which)->{
+                        draftHeader=HomeHeaderSurface.applyPalette(draftHeader,which);
+                        buildControls(); edited();
+                    }).setNegativeButton("Cancel",null).show();
         }
 
         void managePresets() {
@@ -342,8 +412,9 @@ final class VisualFreedomStudio {
         void headerColorControl(String title, int choiceField, int customField, int choice, int custom) {
             Button button = compactButton(title + ": " + (choice == 4 ? hexColor(custom) : COLOR_NAMES[choice]),false);
             int theme = SpotifyStyle.surface(), accent = SpotifyStyle.accent();
-            int base = choiceField == END_CHOICE ? HomeHeaderSurface.designColor(draftHeader,theme,accent)
-                    : choiceField == COLOR_CHOICE && draftHeader.style == EDITORIAL ? accent : theme;
+            int base = (choiceField == END_CHOICE || choiceField == MIDDLE_CHOICE) ? HomeHeaderSurface.designColor(draftHeader,theme,accent)
+                    : choiceField == BORDER_END_CHOICE ? HomeHeaderSurface.resolveColor(draftHeader.borderChoice,draftHeader.borderColor,theme,accent)
+                    : choiceField == COLOR_CHOICE && (draftHeader.style == EDITORIAL || draftHeader.style == UNDERLINE) ? accent : theme;
             int shown = HomeHeaderSurface.resolveColor(choice,custom,base,accent);
             android.graphics.drawable.GradientDrawable swatch = new android.graphics.drawable.GradientDrawable();
             swatch.setColor(shown); swatch.setCornerRadius(SpotifyStyle.dp(activity,6));
@@ -545,11 +616,11 @@ final class VisualFreedomStudio {
                 HomeHeaderSurface.Design hd = header == null ? HomeHeaderSurface.load(getContext()) : header;
                 final float status = 36f, row = 48f, headerBottom = status + row;
                 // Draw the same controlled header surface as the installed Home.
-                HomeHeaderSurface.drawDesign(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent);
-                text(c, "10:18", 16, 24, 14, Color.WHITE, true);
-                text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
                 HomeHeaderSurface.RowGeometry geometry=HomeHeaderSurface.rowGeometry(Math.round(logicalWidth),1f,
                         getResources().getConfiguration().fontScale,hd);
+                HomeHeaderSurface.drawAligned(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent,geometry.inset+32*geometry.scale,false);
+                text(c, "10:18", 16, 24, 14, Color.WHITE, true);
+                text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
                 float pad=geometry.inset;
                 c.save(); c.clipRect(pad,status,logicalWidth-pad,headerBottom);
                 c.translate(pad,status+row/2f); c.scale(geometry.scale,geometry.scale); c.translate(0,-status-row/2f);
