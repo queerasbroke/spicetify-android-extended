@@ -340,4 +340,35 @@ public class HomeHeaderSurfaceTest {
             }
         }
     }
+
+    @Test public void glowAndEqualizerRemainIndependent() {
+        HomeHeaderSurface.Design base=HomeHeaderSurface.applyPalette(HomeHeaderSurface.defaults(HomeHeaderSurface.UNDERLINE),11)
+                .with(HomeHeaderSurface.EQ_HEIGHT,24).with(HomeHeaderSurface.EQ_SPEED,2)
+                .with(HomeHeaderSurface.EQ_PITCH,7).with(HomeHeaderSurface.EQ_PATTERN,3);
+        assertEquals(18,HomeHeaderSurface.extraHeight(base));
+        assertEquals(0,HomeHeaderSurface.extraHeight(base.with(HomeHeaderSurface.EQ_HEIGHT,4)));
+        assertEquals(74,HomeHeaderSurface.PALETTE_NAMES.length);
+        assertEquals(42,HomeHeaderSurface.GRADIENT_PRESETS.length);
+        android.graphics.Canvas canvas=new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(384,102,android.graphics.Bitmap.Config.ARGB_8888));
+        android.graphics.Paint paint=new android.graphics.Paint();
+        for(int mode=0;mode<4;mode++){
+            HomeHeaderSurface.Design d=HomeHeaderSurface.glowPalette(base,37).with(HomeHeaderSurface.LIGHT_MODE,mode)
+                    .with(HomeHeaderSurface.LIGHT_DIRECTION,8).with(HomeHeaderSurface.LIGHT_ANGLE,271);
+            assertEquals(base.customColor,d.customColor); assertEquals(base.endColor,d.endColor);
+            assertEquals(HomeHeaderSurface.encode(d),HomeHeaderSurface.encode(HomeHeaderSurface.decode(HomeHeaderSurface.encode(d))));
+            HomeHeaderSurface.drawDesign(canvas,paint,0,0,384,102,36,84,1,d,Color.GRAY,Color.MAGENTA);
+            assertNull(paint.getShader());assertEquals(android.graphics.Paint.Style.FILL,paint.getStyle());
+            for(int i=0;i<100;i++) {
+                float y=HomeHeaderSurface.barLevel(i,100,mode,1.3f);
+                assertTrue(y>0 && y<=1.00001f);
+            }
+        }
+    }
+    @Test public void chipClipMirrorsAndPreservesButtonHeight() {
+        android.graphics.Rect l=HomeHeaderSurface.chipWindow(338,48,1,false);
+        android.graphics.Rect r=HomeHeaderSurface.chipWindow(338,48,1,true);
+        assertEquals(10,l.left); assertEquals(336,l.right);
+        assertEquals(36,l.height()); assertEquals(l.width(),r.width());
+        assertEquals(338-l.left,r.right);assertEquals(338-l.right,r.left);
+    }
 }
