@@ -181,4 +181,127 @@ public class HomeHeaderSurfaceTest {
             try { HomeHeaderSurface.decode("{}"); fail("Invalid format accepted"); } catch(IllegalArgumentException expected) { }
         } finally {prefs.edit().clear().commit();}
     }
+
+    @Test public void previouslySavedPresetsStillDecodeWithoutChangingAppearance() throws Exception {
+        HomeHeaderSurface.Design old=HomeHeaderSurface.defaults(HomeHeaderSurface.GRADIENT)
+                .with(HomeHeaderSurface.OPACITY,73).with(HomeHeaderSurface.END_CHOICE,4)
+                .with(HomeHeaderSurface.END_COLOR,Color.BLUE).with(HomeHeaderSurface.END_OPACITY,28)
+                .with(HomeHeaderSurface.DIRECTION,4).with(HomeHeaderSurface.MIDPOINT,21);
+        org.json.JSONObject legacy=new org.json.JSONObject(HomeHeaderSurface.encode(old));
+        for(String field:new String[]{"fill_gradient","gradient_mode","middle_enabled","middle_choice","middle_color",
+                "middle_opacity","glow_origin","outline_gradient","border_end_choice","border_end_color","border_end_opacity","border_direction"}) legacy.remove(field);
+        HomeHeaderSurface.Design decoded=HomeHeaderSurface.decode(legacy.toString());
+        assertEquals(73,decoded.opacity); assertEquals(28,decoded.endOpacity);
+        assertEquals(Color.BLUE,decoded.endColor); assertEquals(4,decoded.direction);
+        assertEquals(21,decoded.midpoint); assertEquals(HomeHeaderSurface.LINEAR_GRADIENT,decoded.gradientMode);
+        assertFalse(decoded.middleEnabled); assertFalse(decoded.outlineGradient);
+        assertTrue(decoded.usesGradient());
+        HomeHeaderSurface.GradientStops stops=HomeHeaderSurface.gradientStops(decoded,Color.RED,Color.GREEN);
+        assertEquals(Color.argb(Math.round(73*255/100f),255,0,0),stops.colors[0]);
+        assertEquals(Color.argb(Math.round(28*255/100f),0,0,255),stops.colors[2]);
+        assertEquals(.21f,stops.positions[1],.0001f);
+        legacy.remove("opacity");
+        try { HomeHeaderSurface.decode(legacy.toString()); fail("Missing old field accepted"); } catch(IllegalArgumentException expected) { }
+    }
+    @Test public void everyGradientModeHasOrderedStopsAndPreservesIndependentOpacity() {
+        HomeHeaderSurface.Design design=HomeHeaderSurface.defaults(HomeHeaderSurface.GRADIENT)
+                .with(HomeHeaderSurface.COLOR_CHOICE,4).with(HomeHeaderSurface.CUSTOM_COLOR,Color.RED).with(HomeHeaderSurface.OPACITY,20)
+                .with(HomeHeaderSurface.MIDDLE_ENABLED,1).with(HomeHeaderSurface.MIDDLE_CHOICE,4).with(HomeHeaderSurface.MIDDLE_COLOR,Color.GREEN)
+                .with(HomeHeaderSurface.MIDDLE_OPACITY,60).with(HomeHeaderSurface.END_CHOICE,4).with(HomeHeaderSurface.END_COLOR,Color.BLUE)
+                .with(HomeHeaderSurface.END_OPACITY,100);
+        int first=Color.argb(51,255,0,0), mid=Color.argb(153,0,255,0), end=Color.BLUE;
+        for(int mode=0;mode<HomeHeaderSurface.GRADIENT_MODES.length;mode++) for(int point=5;point<=95;point++) {
+            HomeHeaderSurface.GradientStops stops=HomeHeaderSurface.gradientStops(
+                    design.with(HomeHeaderSurface.GRADIENT_MODE,mode).with(HomeHeaderSurface.MIDPOINT,point),Color.GRAY,Color.MAGENTA);
+            assertEquals(stops.colors.length,stops.positions.length);
+            assertEquals(0f,stops.positions[0],0f); assertEquals(1f,stops.positions[stops.positions.length-1],0f);
+            for(int i=1;i<stops.positions.length;i++) assertTrue(stops.positions[i]>stops.positions[i-1]);
+            if(mode==HomeHeaderSurface.REFLECTED_GRADIENT) assertArrayEquals(new int[]{end,mid,first,mid,end},stops.colors);
+            else if(mode==HomeHeaderSurface.SPLIT_GRADIENT) assertArrayEquals(new int[]{first,first,mid,end,end},stops.colors);
+            else assertArrayEquals(new int[]{first,mid,end},stops.colors);
+        }
+    }
+    @Test public void gradientPalettesDoNotChangeGeometryOrOutlineAndRoundTrip() {
+        Context c=RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        try {
+            for(int style=HomeHeaderSurface.FLOATING;style<=HomeHeaderSurface.LAST_STYLE;style++) {
+                HomeHeaderSurface.Design base=HomeHeaderSurface.defaults(style).with(HomeHeaderSurface.OPACITY,64)
+                        .with(HomeHeaderSurface.GRADIENT_MODE,HomeHeaderSurface.RADIAL_GRADIENT)
+                        .with(HomeHeaderSurface.GLOW_ORIGIN,8).with(HomeHeaderSurface.BORDER_DIRECTION,7);
+                for(int p=0;p<HomeHeaderSurface.PALETTE_NAMES.length;p++) {
+                    HomeHeaderSurface.Design d=HomeHeaderSurface.applyPalette(base,p);
+                    assertTrue(d.usesGradient()); assertTrue(d.middleEnabled);
+                    assertEquals(base.opacity,d.middleOpacity); assertEquals(base.opacity,d.endOpacity);
+                    assertEquals(base.radius,d.radius); assertEquals(base.outline,d.outline);
+                    assertEquals(base.borderColor,d.borderColor); assertEquals(base.direction,d.direction);
+                    assertEquals(base.gradientMode,d.gradientMode); assertEquals(base.glowOrigin,d.glowOrigin);
+                    assertEquals(base.borderDirection,d.borderDirection);
+                    assertEquals(base.lineWidth,d.lineWidth);
+                    assertEquals(HomeHeaderSurface.contentSpacing(base),HomeHeaderSurface.contentSpacing(d));
+                    assertEquals(HomeHeaderSurface.encode(d),HomeHeaderSurface.encode(HomeHeaderSurface.decode(HomeHeaderSurface.encode(d))));
+                }
+                HomeHeaderSurface.Design d=HomeHeaderSurface.applyPalette(base,0).with(HomeHeaderSurface.OUTLINE_GRADIENT,1)
+                        .with(HomeHeaderSurface.BORDER_END_COLOR,Color.GREEN).with(HomeHeaderSurface.BORDER_END_OPACITY,32);
+                HomeHeaderSurface.save(c,d);
+                assertEquals(HomeHeaderSurface.encode(d),HomeHeaderSurface.encode(HomeHeaderSurface.load(c)));
+            }
+            assertFalse(HomeHeaderSurface.defaults(HomeHeaderSurface.CLEAR).with(HomeHeaderSurface.FILL_GRADIENT,1).usesGradient());
+        } finally { prefs.edit().clear().commit(); }
+    }
+    @Test public void newDirectionsAndGlowOriginsAreValid() {
+        android.graphics.RectF r=new android.graphics.RectF(16,36,368,84);
+        assertArrayEquals(new float[]{16,36,368,84},HomeHeaderSurface.linearCoordinates(r,4),0f);
+        assertArrayEquals(new float[]{368,84,16,36},HomeHeaderSurface.linearCoordinates(r,5),0f);
+        assertArrayEquals(new float[]{368,36,16,84},HomeHeaderSurface.linearCoordinates(r,6),0f);
+        assertArrayEquals(new float[]{16,84,368,36},HomeHeaderSurface.linearCoordinates(r,7),0f);
+        for(int i=0;i<HomeHeaderSurface.GLOW_ORIGINS.length;i++){
+            float[] xy=HomeHeaderSurface.glowCenter(i);
+            assertTrue(xy[0]>=0 && xy[0]<=1); assertTrue(xy[1]>=0 && xy[1]<=1);
+        }
+    }
+    @Test public void gradientShadersAreClearedAfterDrawingEachStyle() {
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(384,84,android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);
+        android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        for(int style=HomeHeaderSurface.FLOATING;style<=HomeHeaderSurface.LAST_STYLE;style++) {
+            for(int mode=0;mode<HomeHeaderSurface.GRADIENT_MODES.length;mode++) {
+                HomeHeaderSurface.Design d=HomeHeaderSurface.applyPalette(HomeHeaderSurface.defaults(style),1)
+                        .with(HomeHeaderSurface.GRADIENT_MODE,mode).with(HomeHeaderSurface.OUTLINE_GRADIENT,1);
+                HomeHeaderSurface.drawDesign(canvas,paint,0,0,384,84,36,84,1,d,Color.GRAY,Color.MAGENTA);
+                assertNull(paint.getShader()); assertEquals(android.graphics.Paint.Style.FILL,paint.getStyle());
+            }
+        }
+    }
+
+    @Test public void optionalGradientKeepsItsEditsWhenDisabledAndReenabled() {
+        Context c=RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        try {
+            String slot="header_v3_"+HomeHeaderSurface.FLOATING+"_";
+            prefs.edit().putInt(slot+"opacity",82).putInt(slot+"end_opacity",0).putInt(slot+"end_choice",0)
+                    .putInt(slot+"direction",0).putInt("header_style",HomeHeaderSurface.FLOATING).commit();
+            HomeHeaderSurface.Design old=HomeHeaderSurface.load(c);
+            assertFalse(old.usesGradient()); assertEquals(82,old.endOpacity); assertEquals(2,old.direction);
+            HomeHeaderSurface.Design fade=old.with(HomeHeaderSurface.FILL_GRADIENT,1)
+                    .with(HomeHeaderSurface.END_OPACITY,0).with(HomeHeaderSurface.END_CHOICE,0).with(HomeHeaderSurface.DIRECTION,0);
+            HomeHeaderSurface.save(c,fade.with(HomeHeaderSurface.FILL_GRADIENT,0));
+            HomeHeaderSurface.Design restored=HomeHeaderSurface.load(c).with(HomeHeaderSurface.FILL_GRADIENT,1);
+            assertEquals(HomeHeaderSurface.encode(fade),HomeHeaderSurface.encode(restored));
+        } finally { prefs.edit().clear().commit(); }
+    }
+
+    @Test public void splitTracksAvatarAndMirrorsWithoutOverlapping() {
+        for(boolean rtl:new boolean[]{false,true}) {
+            android.graphics.RectF[] parts=HomeHeaderSurface.splitBounds(0,384,38,82,1,rtl?342:42,rtl);
+            assertNotNull(parts);
+            assertEquals(40f,parts[0].width(),0f);
+            assertEquals(4f,rtl?parts[0].left-parts[1].right:parts[1].left-parts[0].right,0f);
+        }
+        assertNull(HomeHeaderSurface.splitBounds(0,384,38,82,1,0,false));
+        assertNull(HomeHeaderSurface.splitBounds(0,90,38,82,1,42,false));
+        assertEquals(HomeHeaderSurface.LAST_STYLE+1,HomeHeaderSurface.STYLE_NAMES.length);
+    }
 }
