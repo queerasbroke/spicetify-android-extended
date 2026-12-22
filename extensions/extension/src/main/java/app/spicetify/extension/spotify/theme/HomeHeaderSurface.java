@@ -7,6 +7,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.LinearGradient;
+import android.graphics.RadialGradient;
+import android.graphics.Matrix;
 import android.graphics.Shader;
 import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
@@ -32,20 +34,41 @@ public final class HomeHeaderSurface {
     private HomeHeaderSurface() {}
 
     // Keep the persisted IDs 0–4 stable; append Solid to avoid migrating existing designs.
-    public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5;
+    public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5, PILLS = 6, UNDERLINE = 7, COMPACT = 8, LAST_STYLE = COMPACT;
     // Index zero is reserved for legacy IDs, not offered in the editor.
-    public static final String[] STYLE_NAMES = {"Retired", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid"};
+    public static final String[] STYLE_NAMES = {"Retired", "Clear", "Floating capsule", "Soft gradient", "Editorial line", "Solid", "Floating Pills", "Underline", "Compact Toolbar"};
     public static final String[] COLOR_NAMES = {"Theme", "Black", "White", "Theme accent", "Custom HEX"};
-    public static final String[] DIRECTIONS = {"Top to bottom", "Bottom to top", "Left to right", "Right to left", "Diagonal"};
+    // Preserve direction IDs 0–4 from previously saved designs.
+    public static final String[] DIRECTIONS = {"Top to bottom", "Bottom to top", "Left to right", "Right to left",
+            "Top left to bottom right", "Bottom right to top left", "Top right to bottom left", "Bottom left to top right"};
+    public static final int LINEAR_GRADIENT=0, REFLECTED_GRADIENT=1, RADIAL_GRADIENT=2, SPLIT_GRADIENT=3;
+    public static final String[] GRADIENT_MODES={"Linear", "Reflected / satin", "Radial glow", "Soft split"};
+    public static final String[] GLOW_ORIGINS={"Center","Top","Bottom","Left","Right","Top left","Top right","Bottom left","Bottom right"};
+    public static final String[] PALETTE_NAMES={"Orchid noir","Violet chrome","Rose quartz","Pearl","Burnt sunset","Acid lime","Aqua glass","Copper","Ink & silver","Prism"};
+    private static final int[][] PALETTES={
+            {0xff261337,0xff9b58c9,0xff48194f},{0xff312347,0xffc5b2e9,0xff5d428e},
+            {0xff5d253c,0xffefb1c8,0xffa95c82},{0xff756b72,0xfff2e6dc,0xffaba0b6},
+            {0xff542055,0xffd35d64,0xfff3b279},{0xff142d23,0xffb1db50,0xff347d65},
+            {0xff19454b,0xff9fe1db,0xff317d91},{0xff381d1b,0xffd5a176,0xff925740},
+            {0xff18191d,0xffa4a9b7,0xff333746},{0xffdc638d,0xfffae193,0xff73b6de}};
+
     public static final int OPACITY=0, INSET=1, RADIUS=2, SPACING=3, VERTICAL=4, COLOR_CHOICE=5,
             CUSTOM_COLOR=6, OUTLINE=7, BORDER_COLOR=8, BORDER_OPACITY=9, BORDER_WIDTH=10,
-            END_COLOR=11, END_OPACITY=12, DIRECTION=13, MIDPOINT=14, LINE_WIDTH=15, BORDER_CHOICE=16, END_CHOICE=17;
+            END_COLOR=11, END_OPACITY=12, DIRECTION=13, MIDPOINT=14, LINE_WIDTH=15, BORDER_CHOICE=16, END_CHOICE=17,
+            FILL_GRADIENT=18, GRADIENT_MODE=19, MIDDLE_ENABLED=20, MIDDLE_CHOICE=21, MIDDLE_COLOR=22,
+            MIDDLE_OPACITY=23, GLOW_ORIGIN=24, OUTLINE_GRADIENT=25, BORDER_END_CHOICE=26, BORDER_END_COLOR=27,
+            BORDER_END_OPACITY=28, BORDER_DIRECTION=29;
+    private static final int LEGACY_FIELD_COUNT=18;
     private static final String[] KEYS = {"opacity", "inset", "radius", "spacing", "vertical_inset", "color_choice", "custom_color",
-            "outline_int", "border_color", "border_opacity", "border_width", "end_color", "end_opacity", "direction", "midpoint", "line_width", "border_choice", "end_choice"};
+            "outline_int", "border_color", "border_opacity", "border_width", "end_color", "end_opacity", "direction", "midpoint", "line_width", "border_choice", "end_choice",
+            "fill_gradient","gradient_mode","middle_enabled","middle_choice","middle_color","middle_opacity","glow_origin",
+            "outline_gradient","border_end_choice","border_end_color","border_end_opacity","border_direction"};
     public static final class Design {
         public final int style, opacity, inset, radius, spacing, verticalInset, colorChoice;
         public final int customColor, borderColor, borderOpacity, borderWidth, endColor, endOpacity, direction, midpoint, lineWidth, borderChoice, endChoice;
-        public final boolean outline;
+        public final boolean outline, fillGradient, middleEnabled, outlineGradient;
+        public final int gradientMode, middleChoice, middleColor, middleOpacity, glowOrigin;
+        public final int borderEndChoice, borderEndColor, borderEndOpacity, borderDirection;
         private final int[] values;
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline) {
             this(style, opacity, inset, radius, spacing, outline, 2);
@@ -56,7 +79,9 @@ public final class HomeHeaderSurface {
         public Design(int style, int opacity, int inset, int radius, int spacing, boolean outline, int verticalInset, int colorChoice) {
             this(style, new int[]{opacity, inset, radius, spacing, verticalInset, colorChoice, 0xffb68de8,
                     outline ? 1 : 0, 0xffe5c9ff, Math.round(clamp(opacity,0,100)*.75f), 2,
-                    0xff30192f, 0, 0, 50, 2, 3, 0});
+                    0xff30192f, style==GRADIENT ? 0 : clamp(opacity,0,100), style==GRADIENT ? 0 : 2, 50, 2, 3, style==GRADIENT ? 0 : 4,
+                    0, LINEAR_GRADIENT, 0, 4, 0xffad86d7, 65, 0,
+                    0, 4, 0xff936cca, 75, 2});
         }
         private Design(int style, int[] input) {
             this.style = validStyle(style);
@@ -79,15 +104,31 @@ public final class HomeHeaderSurface {
             lineWidth = values[LINE_WIDTH] = clamp(values[LINE_WIDTH],1,8);
             borderChoice = values[BORDER_CHOICE] = clamp(values[BORDER_CHOICE],0,4);
             endChoice = values[END_CHOICE] = clamp(values[END_CHOICE],0,4);
+            fillGradient = (values[FILL_GRADIENT] = clamp(values[FILL_GRADIENT],0,1)) == 1;
+            gradientMode = values[GRADIENT_MODE] = clamp(values[GRADIENT_MODE],0,GRADIENT_MODES.length-1);
+            middleEnabled = (values[MIDDLE_ENABLED] = clamp(values[MIDDLE_ENABLED],0,1)) == 1;
+            middleChoice = values[MIDDLE_CHOICE] = clamp(values[MIDDLE_CHOICE],0,4);
+            middleColor = values[MIDDLE_COLOR] |= 0xff000000;
+            middleOpacity = values[MIDDLE_OPACITY] = clamp(values[MIDDLE_OPACITY],0,100);
+            glowOrigin = values[GLOW_ORIGIN] = clamp(values[GLOW_ORIGIN],0,GLOW_ORIGINS.length-1);
+            outlineGradient = (values[OUTLINE_GRADIENT] = clamp(values[OUTLINE_GRADIENT],0,1)) == 1;
+            borderEndChoice = values[BORDER_END_CHOICE] = clamp(values[BORDER_END_CHOICE],0,4);
+            borderEndColor = values[BORDER_END_COLOR] |= 0xff000000;
+            borderEndOpacity = values[BORDER_END_OPACITY] = clamp(values[BORDER_END_OPACITY],0,100);
+            borderDirection = values[BORDER_DIRECTION] = clamp(values[BORDER_DIRECTION],0,DIRECTIONS.length-1);
         }
+        public boolean usesGradient() { return style != CLEAR && (style == GRADIENT || fillGradient); }
         public Design with(int field, int value) {
             int[] copy = values.clone(); copy[field] = value; return new Design(style, copy);
         }
     }
-    private static int validStyle(int style) { return style >= CLEAR && style <= SOLID ? style : CLEAR; }
+    private static int validStyle(int style) { return style >= CLEAR && style <= LAST_STYLE ? style : CLEAR; }
     private static int clamp(int n, int lo, int hi) { return Math.max(lo, Math.min(hi, n)); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE); }
     public static Design defaults(int style) {
+        if (style == PILLS) return new Design(style, 48, 8, 22, 0, true, 2);
+        if (style == UNDERLINE) return new Design(style, 90, 0, 0, 0, false, 0).with(LINE_WIDTH,3);
+        if (style == COMPACT) return new Design(style, 62, 0, 0, 0, false, 0);
         if (style == FLOATING) return new Design(style, 30, 8, 24, 0, true, 3);
         if (style == SOLID) return new Design(style, 100, 0, 0, 0, false, 0);
         if (style == EDITORIAL) return new Design(style, 75, 4, 24, 0, true, 1);
@@ -104,6 +145,11 @@ public final class HomeHeaderSurface {
         if (p.contains(prefix + KEYS[0])) {
             int[] v = d.values.clone();
             for (int i=0;i<KEYS.length;i++) v[i] = p.getInt(prefix + KEYS[i], v[i]);
+            // 1.5 never consulted gradient stops outside the Gradient style. Initialize
+            // those unused fields once, only for old slots, to a visible optional fill.
+            if (style != GRADIENT && !p.contains(prefix + KEYS[FILL_GRADIENT])) {
+                v[END_CHOICE]=4; v[END_OPACITY]=v[OPACITY]; v[DIRECTION]=2;
+            }
             return new Design(style,v);
         }
         // Only the last actually saved style has legacy settings. Never copy it into other slots.
@@ -150,9 +196,16 @@ public final class HomeHeaderSurface {
             JSONObject json = new JSONObject(raw);
             if (!"spicetify-header-1".equals(json.getString("format"))) throw new IllegalArgumentException("Unsupported preset format");
             int style=json.getInt("style");
-            if (style<CLEAR||style>SOLID) throw new IllegalArgumentException("Unsupported header style");
-            int[] v=new int[KEYS.length];
-            for (int i=0;i<KEYS.length;i++) v[i]=json.getInt(KEYS[i]);
+            if (style<CLEAR||style>LAST_STYLE) throw new IllegalArgumentException("Unsupported header style");
+            // Legacy presets require their original fields; new fields fall back to
+            // the old appearance. Additive JSON keeps the existing format readable by 1.5.
+            int[] v=defaults(style).values.clone();
+            for (int i=0;i<KEYS.length;i++) {
+                if (i<LEGACY_FIELD_COUNT || json.has(KEYS[i])) v[i]=json.getInt(KEYS[i]);
+            }
+            if (style != GRADIENT && !json.has(KEYS[FILL_GRADIENT])) {
+                v[END_CHOICE]=4; v[END_OPACITY]=v[OPACITY]; v[DIRECTION]=2;
+            }
             return new Design(style,v);
         } catch (JSONException ex) { throw new IllegalArgumentException("Invalid preset JSON",ex); }
     }
@@ -177,7 +230,7 @@ public final class HomeHeaderSurface {
     public static final int CAPSULE_INSET_DP = 8, CAPSULE_VERTICAL_DP = 2, EDITORIAL_INSET_DP = 16;
     public static int effectiveSpacing(Design d) { return contentSpacing(d); }
     public static int contentSpacing(Design d) {
-        if (d.style == FLOATING) return CAPSULE_INSET_DP + 4 + (d.outline && d.borderOpacity > 0 ? (Math.min(d.borderWidth,4)+1)/2 : 0);
+        if (d.style == FLOATING || d.style == PILLS) return CAPSULE_INSET_DP + 4 + (d.outline && (d.borderOpacity > 0 || (d.outlineGradient && d.borderEndOpacity > 0)) ? (Math.min(d.borderWidth,4)+1)/2 : 0);
         return 4;
     }
     public static final class RowGeometry {
@@ -201,21 +254,113 @@ public final class HomeHeaderSurface {
         switch (choice) { case 1: return Color.BLACK; case 2: return Color.WHITE; case 3: return accent; case 4: return custom; default: return theme; }
     }
     public static int designColor(Design d, int surface, int accent) {
-        return resolveColor(d.colorChoice,d.customColor,d.style == EDITORIAL ? accent : surface,accent);
+        return resolveColor(d.colorChoice,d.customColor,(d.style == EDITORIAL || d.style == UNDERLINE) ? accent : surface,accent);
     }
     private static int tint(int color, int opacity) { return (color & 0xffffff) | (Math.round(opacity * 255 / 100f) << 24); }
+    /** Explicit palette action changes only the three fill colors and their opacity;
+     * existing geometry, gradient mode, direction and outline are not touched. */
+    public static int[] paletteColors(int which) { return PALETTES[clamp(which,0,PALETTES.length-1)].clone(); }
+    public static Design applyPalette(Design d,int which) {
+        int[] p=paletteColors(which);
+        return d.with(FILL_GRADIENT,1).with(COLOR_CHOICE,4).with(CUSTOM_COLOR,p[0])
+                .with(MIDDLE_ENABLED,1).with(MIDDLE_CHOICE,4).with(MIDDLE_COLOR,p[1]).with(MIDDLE_OPACITY,d.opacity)
+                .with(END_CHOICE,4).with(END_COLOR,p[2]).with(END_OPACITY,d.opacity);
+    }
+    /** Theme at later stops retains the legacy meaning: inherit the start color. */
+    public static int stopColor(Design d,int choice,int custom,int surface,int accent) {
+        return resolveColor(choice,custom,designColor(d,surface,accent),accent);
+    }
+    private static int averageColor(int a,int b) {
+        return Color.argb((Color.alpha(a)+Color.alpha(b))/2,(Color.red(a)+Color.red(b))/2,
+                (Color.green(a)+Color.green(b))/2,(Color.blue(a)+Color.blue(b))/2);
+    }
+    static final class GradientStops {
+        final int[] colors;
+        final float[] positions;
+        GradientStops(int[] colors,float[] positions) { this.colors=colors; this.positions=positions; }
+    }
+    /** Shared stop calculation for preview and real header. All stops strictly ordered. */
+    static GradientStops gradientStops(Design d,int surface,int accent) {
+        int start=tint(designColor(d,surface,accent),d.opacity);
+        int end=tint(stopColor(d,d.endChoice,d.endColor,surface,accent),d.endOpacity);
+        int mid=d.middleEnabled ? tint(stopColor(d,d.middleChoice,d.middleColor,surface,accent),d.middleOpacity)
+                : averageColor(start,end);
+        float p=d.midpoint/100f;
+        if (d.gradientMode==REFLECTED_GRADIENT) {
+            return new GradientStops(new int[]{end,mid,start,mid,end},new float[]{0,(1-p)/2f,.5f,(1+p)/2f,1});
+        }
+        if (d.gradientMode==SPLIT_GRADIENT) {
+            // The 20% transition band shrinks only near an edge so positions never coincide.
+            float half=Math.min(.10f,Math.min(p,1-p)*.8f);
+            return new GradientStops(new int[]{start,start,mid,end,end},new float[]{0,p-half,p,p+half,1});
+        }
+        return new GradientStops(new int[]{start,mid,end},new float[]{0,p,1});
+    }
+    static float[] linearCoordinates(RectF r,int direction) {
+        float l=r.left,t=r.top,b=r.bottom,right=r.right;
+        // The fixed vertical/horizontal coordinates keep legacy pixels identical.
+        switch(direction) {
+            case 1:return new float[]{l,b,l,t};
+            case 2:return new float[]{l,t,right,t};
+            case 3:return new float[]{right,t,l,t};
+            case 4:return new float[]{l,t,right,b};
+            case 5:return new float[]{right,b,l,t};
+            case 6:return new float[]{right,t,l,b};
+            case 7:return new float[]{l,b,right,t};
+            default:return new float[]{l,t,l,b};
+        }
+    }
+    static float[] glowCenter(int origin) {
+        switch(origin) {
+            case 1:return new float[]{.5f,0}; case 2:return new float[]{.5f,1};
+            case 3:return new float[]{0,.5f}; case 4:return new float[]{1,.5f};
+            case 5:return new float[]{0,0}; case 6:return new float[]{1,0};
+            case 7:return new float[]{0,1}; case 8:return new float[]{1,1};
+            default:return new float[]{.5f,.5f};
+        }
+    }
+    private static Shader linearShader(RectF r,int direction,int[] colors,float[] positions) {
+        float[] xy=linearCoordinates(r,direction);
+        return new LinearGradient(xy[0],xy[1],xy[2],xy[3],colors,positions,Shader.TileMode.CLAMP);
+    }
+    private static Shader fillShader(RectF r,Design d,int surface,int accent) {
+        GradientStops stops=gradientStops(d,surface,accent);
+        if(d.gradientMode!=RADIAL_GRADIENT) return linearShader(r,d.direction,stops.colors,stops.positions);
+        float[] xy=glowCenter(d.glowOrigin);
+        float radius=(float)Math.hypot(Math.max(xy[0],1-xy[0]),Math.max(xy[1],1-xy[1]));
+        // Elliptical glow follows the actual surface aspect ratio without changing its bounds.
+        RadialGradient gradient=new RadialGradient(xy[0],xy[1],radius,stops.colors,stops.positions,Shader.TileMode.CLAMP);
+        Matrix matrix=new Matrix(); matrix.setScale(r.width(),r.height()); matrix.postTranslate(r.left,r.top);
+        gradient.setLocalMatrix(matrix);
+        return gradient;
+    }
+    private static void paintFill(Canvas c,Paint paint,RectF r,float radius,Design d,int color,int surface,int accent) {
+        if (r.width()<=0 || r.height()<=0) return;
+        paint.setStyle(Paint.Style.FILL); paint.setShader(null);
+        if(d.usesGradient()) {
+            paint.setColor(Color.WHITE); paint.setShader(fillShader(r,d,surface,accent));
+        } else paint.setColor(tint(color,d.opacity));
+        c.drawRoundRect(r,radius,radius,paint);
+        paint.setShader(null);
+    }
     private static void rounded(Canvas c, Paint paint, RectF r, float radius, float dp, Design d, int color, int surface, int accent) {
         if (r.width() <= 0 || r.height() <= 0) return;
         radius = Math.min(radius, Math.min(r.width(),r.height()) / 2f);
-        paint.setColor(tint(color,d.opacity)); c.drawRoundRect(r,radius,radius,paint);
-        if (d.outline && d.borderWidth > 0 && d.borderOpacity > 0) {
+        paintFill(c,paint,r,radius,d,color,surface,accent);
+        if (d.outline && d.borderWidth > 0 && (d.borderOpacity > 0 || (d.outlineGradient && d.borderEndOpacity > 0))) {
             float width = Math.min(d.borderWidth, 4) * dp / 2f;
             RectF stroke = new RectF(r); stroke.inset(width/2,width/2);
             if (stroke.width() > 0 && stroke.height() > 0) {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(width);
-                paint.setColor(tint(resolveColor(d.borderChoice,d.borderColor,surface,accent),d.borderOpacity));
+                int first=resolveColor(d.borderChoice,d.borderColor,surface,accent);
+                if(d.outlineGradient) {
+                    int second=resolveColor(d.borderEndChoice,d.borderEndColor,first,accent);
+                    paint.setColor(Color.WHITE);
+                    paint.setShader(linearShader(stroke,d.borderDirection,
+                            new int[]{tint(first,d.borderOpacity),tint(second,d.borderEndOpacity)},new float[]{0,1}));
+                } else paint.setColor(tint(first,d.borderOpacity));
                 float sr = Math.max(0,radius-width/2); c.drawRoundRect(stroke,sr,sr,paint);
-                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(null); paint.setStyle(Paint.Style.FILL);
             }
         }
     }
@@ -226,10 +371,48 @@ public final class HomeHeaderSurface {
     }
     public static void drawDesign(Canvas c, Paint paint, float left, float top, float right, float bottom,
             float rowTop, float rowBottom, float dp, Design d, int surface, int accent) {
+        RowGeometry g=rowGeometry(Math.round(right-left),dp,1f,d);
+        drawAligned(c,paint,left,top,right,bottom,rowTop,rowBottom,dp,d,surface,accent,left+g.inset+32*dp*g.scale,false);
+    }
+    // avatarX is in header coordinates. Never infer the selected Compose chip.
+    static RectF[] splitBounds(float left,float right,float t,float b,float dp,float avatarX,boolean rtl) {
+        float r=Math.min(20*dp,(b-t)/2), cy=(t+b)/2;
+        float near=rtl ? right-avatarX : avatarX-left;
+        if(r<=0 || near<r+2*dp || near>72*dp || right-left-near-r<60*dp) return null;
+        float edge=avatarX+(rtl?-1:1)*(r+4*dp);
+        return new RectF[]{new RectF(avatarX-r,cy-r,avatarX+r,cy+r),
+                new RectF(rtl?left+8*dp:edge,t,rtl?edge:right-8*dp,b)};
+    }
+    public static void drawAligned(Canvas c, Paint paint, float left, float top, float right, float bottom,
+            float rowTop, float rowBottom, float dp, Design d, int surface, int accent,float avatarX,boolean rtl) {
         if (d.style == CLEAR || right <= left || bottom <= top) return;
         float inset = Math.min(CAPSULE_INSET_DP * dp, (right-left)/4f);
         int color = designColor(d,surface,accent);
         paint.setShader(null); paint.setStyle(Paint.Style.FILL);
+        if (d.style == COMPACT || d.style == PILLS || d.style == UNDERLINE) {
+            float t=Math.max(top,rowTop), b=Math.min(bottom,rowBottom);
+            if(b<=t) return;
+            if(d.style==COMPACT) {
+                float pad=Math.min(4*dp,Math.max(0,(b-t-36*dp)/2));
+                rounded(c,paint,new RectF(left,t+pad,right,b-pad),0,dp,d,color,surface,accent);
+                return;
+            }
+            float v=Math.min(2*dp,Math.max(0,(b-t-36*dp)/2));
+            RectF[] pieces=splitBounds(left,right,t+v,b-v,dp,avatarX,rtl);
+            if(d.style==UNDERLINE) {
+                RectF line=editorialBounds(left,right,t,b,dp,d);
+                if(pieces!=null) {
+                    if(rtl) line.right=pieces[1].right-4*dp;
+                    else line.left=pieces[1].left+4*dp;
+                }
+                paintFill(c,paint,line,line.height()/2,d,color,surface,accent);
+            } else if(pieces==null) {
+                rounded(c,paint,new RectF(left+inset,t+v,right-inset,b-v),22*dp,dp,d,color,surface,accent);
+            } else {
+                for(RectF part:pieces) rounded(c,paint,part,22*dp,dp,d,color,surface,accent);
+            }
+            return;
+        }
         if (d.style == SOLID || d.style == FLOATING) {
             if (d.style == SOLID) {
                 rounded(c,paint,new RectF(left,top,right,bottom),0,dp,d,color,surface,accent);
@@ -238,34 +421,36 @@ public final class HomeHeaderSurface {
                 rounded(c,paint,new RectF(left+inset,Math.max(top,rowTop+vertical),right-inset,Math.min(bottom,rowBottom-vertical)),Math.min(d.radius,22)*dp,dp,d,color,surface,accent);
             }
         } else if (d.style == GRADIENT) {
-            float x0=left,y0=top,x1=left,y1=bottom;
-            switch (d.direction) { case 1: y0=bottom; y1=top; break; case 2: x1=right; y1=top; break;
-                case 3: x0=right; y1=top; break; case 4: x1=right; break; default: break; }
-            // Theme as the second stop tracks the start color for legacy fade-to-transparent behavior.
-            int end = resolveColor(d.endChoice,d.endColor,color,accent);
-            int startTint=tint(color,d.opacity), endTint=tint(end,d.endOpacity);
-            int middle=Color.argb((Color.alpha(startTint)+Color.alpha(endTint))/2,(Color.red(color)+Color.red(end))/2,
-                    (Color.green(color)+Color.green(end))/2,(Color.blue(color)+Color.blue(end))/2);
-            paint.setColor(Color.WHITE);
-            paint.setShader(new LinearGradient(x0,y0,x1,y1,new int[]{startTint,middle,endTint},new float[]{0,d.midpoint/100f,1},Shader.TileMode.CLAMP));
-            c.drawRect(left,top,right,bottom,paint); paint.setShader(null);
+            paintFill(c,paint,new RectF(left,top,right,bottom),0, d,color,surface,accent);
         } else if (d.style == EDITORIAL) {
             RectF line=editorialBounds(left,right,Math.max(top,rowTop),Math.min(bottom,rowBottom),dp,d);
-            paint.setColor(tint(color,d.opacity));
-            if (line.height()>0 && line.width()>0) c.drawRoundRect(line,line.height()/2,line.height()/2,paint);
+            paintFill(c,paint,line,Math.max(0,line.height()/2),d,color,surface,accent);
         }
     }
 
     private static final class HeaderDrawable extends Drawable {
         final Design design; final int surface, accent; final float dp;
         final WeakReference<View> row; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int faceId;
+        final int[] faceLocation=new int[2], barLocation=new int[2];
         HeaderDrawable(View row, Design design, int surface, int accent, float dp) {
-            this.row = new WeakReference<>(row); this.design = design; this.surface = surface; this.accent = accent; this.dp = dp;
+            faceId=id(row,"faceheader_image"); this.row = new WeakReference<>(row); this.design = design; this.surface = surface; this.accent = accent; this.dp = dp;
         }
         @Override public void draw(Canvas c) {
             View v = row.get(); if (v == null) return;
             android.graphics.Rect b = getBounds();
-            drawDesign(c, paint, b.left, b.top, b.right, b.bottom, b.top + v.getTop(), b.top + v.getBottom(), dp, design, surface, accent);
+            float center=b.left;
+            boolean rtl=false;
+            if((design.style==PILLS || design.style==UNDERLINE) && faceId!=0 && v.getParent() instanceof View) {
+                View face=v.findViewById(faceId);
+                if(face!=null && face.isShown() && face.getWidth()>0) {
+                    face.getLocationInWindow(faceLocation);
+                    ((View)v.getParent()).getLocationInWindow(barLocation);
+                    center=b.left+faceLocation[0]-barLocation[0]+face.getWidth()*v.getScaleX()/2f;
+                    rtl=center>b.left+b.width()/2f;
+                }
+            }
+            drawAligned(c,paint,b.left,b.top,b.right,b.bottom,b.top+v.getTop(),b.top+v.getBottom(),dp,design,surface,accent,center,rtl);
         }
         @Override public void setAlpha(int alpha) { } // design owns the surface opacity
         @Override public void setColorFilter(ColorFilter filter) { }
