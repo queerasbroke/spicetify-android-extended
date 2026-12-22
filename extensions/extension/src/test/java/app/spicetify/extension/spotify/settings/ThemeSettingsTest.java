@@ -353,12 +353,12 @@ public class ThemeSettingsTest {
                         styles.add(adapter.getItem(i).toString());
                     }
                     assertEquals(List.of("Clear", "Floating capsule", "Soft gradient", "Editorial line",
-                            "Solid", "Floating Pills", "Equalizer", "Film Strip",
-                            "Cut Crystal", "Starlight", "Viewfinder"), styles);
-                    int index = styles.indexOf("Viewfinder");
+                            "Solid", "Floating Pills", "Equalizer", "Liquid Ribbon",
+                            "Vinyl Orbit", "Stereo Wave", "Tape Glitch"), styles);
+                    int index = styles.indexOf("Tape Glitch");
                     assertTrue(list.performItemClick(adapter.getView(index, null, list),
                             index, adapter.getItemId(index)));
-                    assertNotNull(button(studio, "Style · Viewfinder"));
+                    assertNotNull(button(studio, "Style · Tape Glitch"));
                 } finally { picker.dismiss(); }
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
