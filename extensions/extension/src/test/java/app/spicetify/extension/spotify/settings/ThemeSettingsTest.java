@@ -320,6 +320,9 @@ public class ThemeSettingsTest {
                 assertEquals(1, scrolls.size());
                 assertNull(ancestor(button(studio, "Apply"), ScrollView.class));
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
+                button(studio,"Image only").performClick();
+                button(studio,"Show Home").performClick();
+                assertTrue(hasTextContaining(scrolls.get(0), "Background effects"));
                 assertTrue(hasTextContaining(scrolls.get(0), "Vertical position"));
                 assertTrue(hasTextContaining(scrolls.get(0), "Continuous background"));
                 button(studio, "Enlarge").performClick();
@@ -354,11 +357,11 @@ public class ThemeSettingsTest {
                     }
                     assertEquals(List.of("Clear", "Floating capsule", "Soft gradient", "Editorial line",
                             "Solid", "Floating Pills", "Equalizer", "Liquid Ribbon",
-                            "Vinyl Orbit", "Stereo Wave", "Tape Glitch"), styles);
-                    int index = styles.indexOf("Tape Glitch");
+                            "Aqua Lens", "FM Dial", "Pixel Skyline", "Sunset Drive"), styles);
+                    int index = styles.indexOf("Sunset Drive");
                     assertTrue(list.performItemClick(adapter.getView(index, null, list),
                             index, adapter.getItemId(index)));
-                    assertNotNull(button(studio, "Style · Tape Glitch"));
+                    assertNotNull(button(studio, "Style · Sunset Drive"));
                 } finally { picker.dismiss(); }
                 assertNull(ancestor(button(studio, "Cancel"), ScrollView.class));
                 button(studio, "Show full Home").performClick();
