@@ -309,7 +309,7 @@ public class HomeHeaderSurfaceTest {
     }
 
     @Test public void fiveStopsAndGlowSurviveExportAndAnglesArePhysical() {
-        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.PANEL)
+        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.COMPACT)
             .with(HomeHeaderSurface.FILL_GRADIENT,1).with(HomeHeaderSurface.MIDDLE_ENABLED,1)
             .with(HomeHeaderSurface.EXTRA,2).with(HomeHeaderSurface.GLOW,1)
             .with(HomeHeaderSurface.ANGLE,315).with(HomeHeaderSurface.EDGE_ANGLE,100);
@@ -347,8 +347,8 @@ public class HomeHeaderSurfaceTest {
                 .with(HomeHeaderSurface.EQ_PITCH,7).with(HomeHeaderSurface.EQ_PATTERN,3);
         assertEquals(18,HomeHeaderSurface.extraHeight(base));
         assertEquals(0,HomeHeaderSurface.extraHeight(base.with(HomeHeaderSurface.EQ_HEIGHT,4)));
-        assertEquals(74,HomeHeaderSurface.PALETTE_NAMES.length);
-        assertEquals(42,HomeHeaderSurface.GRADIENT_PRESETS.length);
+        assertEquals(170,HomeHeaderSurface.PALETTE_NAMES.length);
+        assertEquals(74,HomeHeaderSurface.GRADIENT_PRESETS.length);
         android.graphics.Canvas canvas=new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(384,102,android.graphics.Bitmap.Config.ARGB_8888));
         android.graphics.Paint paint=new android.graphics.Paint();
         for(int mode=0;mode<4;mode++){
@@ -370,5 +370,49 @@ public class HomeHeaderSurfaceTest {
         assertEquals(10,l.left); assertEquals(336,l.right);
         assertEquals(36,l.height()); assertEquals(l.width(),r.width());
         assertEquals(338-l.left,r.right);assertEquals(338-l.right,r.left);
+    }
+
+    @Test public void retroCollectionsKeepMotionAndGlow() {
+        HomeHeaderSurface.Design d=HomeHeaderSurface.defaults(HomeHeaderSurface.UNDERLINE)
+                .with(HomeHeaderSurface.GLOW,1).with(HomeHeaderSurface.LIGHT_MODE,3)
+                .with(HomeHeaderSurface.EQ_HEIGHT,22).with(HomeHeaderSurface.EQ_SPEED,1);
+        assertEquals(HomeHeaderSurface.PALETTE_NAMES.length,HomeHeaderSurface.CLASSIC_COUNT+
+                HomeHeaderSurface.COLLECTIONS.length*HomeHeaderSurface.COLLECTION_SIZE);
+        for(int i=HomeHeaderSurface.CLASSIC_COUNT;i<HomeHeaderSurface.PALETTE_NAMES.length;i++) {
+            HomeHeaderSurface.Design look=HomeHeaderSurface.applyLook(d,i);
+            assertTrue(look.usesGradient()); assertEquals(d.style,look.style);
+            assertEquals(22,look.value(HomeHeaderSurface.EQ_HEIGHT));assertEquals(1,look.value(HomeHeaderSurface.EQ_SPEED));
+            assertEquals(3,look.value(HomeHeaderSurface.LIGHT_MODE)); assertEquals(1,look.value(HomeHeaderSurface.GLOW));
+            assertEquals(HomeHeaderSurface.paletteColors(i)[0],look.customColor);
+        }
+    }
+    @Test public void retiredStylesPreserveImportedColors() throws Exception {
+        int[] targets={HomeHeaderSurface.PILLS,HomeHeaderSurface.UNDERLINE,HomeHeaderSurface.EDITORIAL};
+        HomeHeaderSurface.Design base=HomeHeaderSurface.applyPalette(HomeHeaderSurface.defaults(HomeHeaderSurface.COMPACT),20);
+        for(int i=0;i<3;i++){
+            org.json.JSONObject json=new org.json.JSONObject(HomeHeaderSurface.encode(base));
+            json.put("style",9+i);
+            HomeHeaderSurface.Design restored=HomeHeaderSurface.decode(json.toString());
+            assertEquals(targets[i],restored.style);
+            assertEquals(base.customColor,restored.customColor);assertEquals(base.endColor,restored.endColor);
+        }
+    }
+    @Test public void effectRecipesRoundTripAndPreserveAlpha() {
+        Context c=RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences p=c.getSharedPreferences("fx_test",Context.MODE_PRIVATE);
+        int[] original={0,0x44556677,0xff08aadd,0xffffdddd,0xaafe8010,0x80aa0080};
+        for(int i=0;i<ThemeBackground.Effects.LOOKS.length;i++){
+            ThemeBackground.Effects fx=ThemeBackground.Effects.preset(i);
+            android.content.SharedPreferences.Editor editor=p.edit();
+            fx.write(editor);
+            editor.apply();
+            ThemeBackground.Effects saved=ThemeBackground.Effects.read(p);
+            for(int k=0;k<=ThemeBackground.Effects.SEED;k++)assertEquals(fx.get(k),saved.get(k));
+            int[] pixels=original.clone();
+            saved.process(pixels,2,3,HomeHeaderSurface.paletteColors(saved.get(ThemeBackground.Effects.PALETTE)),original);
+            if(i==0)assertArrayEquals(original,pixels);
+            for(int j=0;j<pixels.length;j++)assertEquals(original[j]>>>24,pixels[j]>>>24);
+        }
+        p.edit().clear().apply();
     }
 }
