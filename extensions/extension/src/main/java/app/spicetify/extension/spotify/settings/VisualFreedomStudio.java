@@ -256,36 +256,43 @@ final class VisualFreedomStudio {
                     controls.addView(palette,actionRowParams()); palette.setOnClickListener(v->choosePalette());
                     headerChoice("Gradient style",GRADIENT_MODES,draftHeader.gradientMode,GRADIENT_MODE,true);
                 }
-                String firstLabel=(style==EDITORIAL || style==UNDERLINE)?"Line color":"Surface color";
+                String firstLabel=(style==EDITORIAL || style==UNDERLINE || style==RAILS || style==CAPS)?"Line color":"Surface color";
                 String lastLabel="End";
                 if(gradient) {
                     if(draftHeader.gradientMode==REFLECTED_GRADIENT){firstLabel="Center color";lastLabel="Edge";}
-                    else if(draftHeader.gradientMode==RADIAL_GRADIENT){firstLabel="Glow color";lastLabel="Outer";}
+                    else if(draftHeader.radial()){firstLabel="Glow color";lastLabel="Outer";}
                     else firstLabel="Start color";
                 }
                 headerColorControl(firstLabel,COLOR_CHOICE,CUSTOM_COLOR,draftHeader.colorChoice,draftHeader.customColor);
                 headerSlider(firstLabel.replace("color","opacity"),0,100,draftHeader.opacity,"%",OPACITY);
                 if (gradient) {
-                    SpotifyStyle.toggleRow(controls,"Third color","Independent middle stop and opacity.",draftHeader.middleEnabled,
-                            (button,checked)->{draftHeader=draftHeader.with(MIDDLE_ENABLED,checked?1:0); buildControls(); edited();});
-                    if(draftHeader.middleEnabled) {
-                        headerColorControl("Middle color",MIDDLE_CHOICE,MIDDLE_COLOR,draftHeader.middleChoice,draftHeader.middleColor);
-                        headerSlider("Middle opacity",0,100,draftHeader.middleOpacity,"%",MIDDLE_OPACITY);
-                    }
+                    int count=draftHeader.middleEnabled?3+draftHeader.value(EXTRA):2;
+                    Button stops=compactButton("Colors · "+count,false);
+                    controls.addView(stops,actionRowParams());
+                    stops.setOnClickListener(v->new AlertDialog.Builder(activity).setTitle("Gradient colors")
+                            .setSingleChoiceItems(new String[]{"2","3","4","5"},count-2,(dialog,which)->{
+                                draftHeader=draftHeader.with(MIDDLE_ENABLED,which==0?0:1).with(EXTRA,Math.max(0,which-1));
+                                dialog.dismiss();buildControls();edited();
+                            }).setNegativeButton("Cancel",null).show());
+                    if(count>=4) extraStop("Second",EARLY_CHOICE,EARLY_COLOR,EARLY_ALPHA);
+                    if(count>=3) extraStop(count==3?"Middle":"Third",MIDDLE_CHOICE,MIDDLE_COLOR,MIDDLE_OPACITY);
+                    if(count==5) extraStop("Fourth",LATE_CHOICE,LATE_COLOR,LATE_ALPHA);
                     headerColorControl(lastLabel+" color",END_CHOICE,END_COLOR,draftHeader.endChoice,draftHeader.endColor);
                     headerSlider(lastLabel+" opacity",0,100,draftHeader.endOpacity,"%",END_OPACITY);
-                    if(draftHeader.gradientMode==RADIAL_GRADIENT) {
+                    if(draftHeader.radial()) {
                         headerChoice("Glow origin",GLOW_ORIGINS,draftHeader.glowOrigin,GLOW_ORIGIN,false);
                     } else {
-                        headerChoice("Direction",DIRECTIONS,draftHeader.direction,DIRECTION,false);
+                        headerChoice("Direction",DIRECTIONS,draftHeader.direction,DIRECTION,true);
+                        if(draftHeader.direction==CUSTOM_ANGLE) angleControl("Fill angle",ANGLE);
                     }
                     String midpointLabel=draftHeader.gradientMode==REFLECTED_GRADIENT?"Reflection balance":
-                            draftHeader.gradientMode==RADIAL_GRADIENT?"Glow transition":
+                            draftHeader.radial()?"Glow transition":
                             draftHeader.gradientMode==SPLIT_GRADIENT?"Split position":"Transition midpoint";
                     headerSlider(midpointLabel,5,95,draftHeader.midpoint,"%",MIDPOINT);
                     controls.addView(SpotifyStyle.body(activity,"Theme at later stops inherits the first color. Each custom color and opacity can be edited separately."));
                 }
-                if (style == FLOATING || style == SOLID || style == PILLS || style == COMPACT) {
+                if (style == FLOATING || style == SOLID || style == PILLS || style == COMPACT || style==PANEL) {
+                    if(style==PANEL) headerSlider("Corner radius",0,14,Math.min(draftHeader.radius,14)," dp",RADIUS);
                     if (style == FLOATING) headerSlider("Corner radius", 0, 22, Math.min(draftHeader.radius,22), " dp", RADIUS);
                     SpotifyStyle.toggleRow(controls, "Outline", "Independent from the surface fill.", draftHeader.outline,
                             (button, checked) -> { draftHeader = draftHeader.with(OUTLINE,checked?1:0); buildControls(); edited(); });
@@ -297,12 +304,20 @@ final class VisualFreedomStudio {
                         if(draftHeader.outlineGradient) {
                             headerColorControl("Outline end color",BORDER_END_CHOICE,BORDER_END_COLOR,draftHeader.borderEndChoice,draftHeader.borderEndColor);
                             headerSlider("Outline end opacity",0,100,draftHeader.borderEndOpacity,"%",BORDER_END_OPACITY);
-                            headerChoice("Outline direction",DIRECTIONS,draftHeader.borderDirection,BORDER_DIRECTION,false);
+                            headerChoice("Outline direction",DIRECTIONS,draftHeader.borderDirection,BORDER_DIRECTION,true);
+                            if(draftHeader.borderDirection==CUSTOM_ANGLE) angleControl("Outline angle",EDGE_ANGLE);
                         }
                         headerSlider("Outline thickness",0,4,Math.min(draftHeader.borderWidth,4)," dp",BORDER_WIDTH);
                     }
                 }
-                if (style == EDITORIAL || style == UNDERLINE) headerSlider("Line thickness",1,4,Math.min(draftHeader.lineWidth,4)," dp",LINE_WIDTH);
+                SpotifyStyle.toggleRow(controls,"Edge glow","Soft light along the shape, independent of fill opacity.",draftHeader.value(GLOW)==1,
+                        (button,checked)->{draftHeader=draftHeader.with(GLOW,checked?1:0);buildControls();edited();});
+                if(draftHeader.value(GLOW)==1) {
+                    headerColorControl("Glow tint",GLOW_CHOICE,GLOW_COLOR,draftHeader.value(GLOW_CHOICE),draftHeader.value(GLOW_COLOR));
+                    headerSlider("Glow intensity",0,100,draftHeader.value(GLOW_POWER),"%",GLOW_POWER);
+                    headerSlider("Glow reach",1,10,draftHeader.value(GLOW_SIZE)," dp",GLOW_SIZE);
+                }
+                if (style == EDITORIAL || style == UNDERLINE || style==RAILS || style==CAPS) headerSlider("Line thickness",1,4,Math.min(draftHeader.lineWidth,4)," dp",LINE_WIDTH);
             }
             controls.addView(SpotifyStyle.body(activity,style == PILLS ? "Separate surfaces for your profile and the filter group."
                     : style == UNDERLINE ? "Underline below the filter group, leaving the profile clear."
@@ -313,6 +328,14 @@ final class VisualFreedomStudio {
             controls.addView(SpotifyStyle.body(activity,"Sample of the Home header, not a screenshot. Apply saves style edits and preset changes; Cancel discards them. Load a preset and save under a new name to duplicate it. Restart to see the real layout."));
         }
 
+        void angleControl(String title,int field) {
+            headerSlider(title,0,359,draftHeader.value(field),"°",field);
+            controls.addView(SpotifyStyle.body(activity,"0° →   90° ↓   180° ←   270° ↑"));
+        }
+        void extraStop(String title,int choice,int color,int opacity) {
+            headerColorControl(title+" color",choice,color,draftHeader.value(choice),draftHeader.value(color));
+            headerSlider(title+" opacity",0,100,draftHeader.value(opacity),"%",opacity);
+        }
         void headerChoice(String title,String[] options,int current,int field,boolean rebuild) {
             Button button=compactButton(title+": "+options[current],false);
             controls.addView(button,actionRowParams());
@@ -347,7 +370,7 @@ final class VisualFreedomStudio {
                     return text;
                 }
             };
-            new AlertDialog.Builder(activity).setTitle("Color palettes · 3 matching opacities")
+            new AlertDialog.Builder(activity).setTitle("Palettes · resets to 3 colors")
                     .setAdapter(adapter,(dialog,which)->{
                         draftHeader=HomeHeaderSurface.applyPalette(draftHeader,which);
                         buildControls(); edited();
@@ -618,16 +641,19 @@ final class VisualFreedomStudio {
                 // Draw the same controlled header surface as the installed Home.
                 HomeHeaderSurface.RowGeometry geometry=HomeHeaderSurface.rowGeometry(Math.round(logicalWidth),1f,
                         getResources().getConfiguration().fontScale,hd);
-                HomeHeaderSurface.drawAligned(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent,geometry.inset+32*geometry.scale,false);
+                c.save(); c.clipRect(0,0,logicalWidth,headerBottom);
+                HomeHeaderSurface.drawAligned(c, paint, 0, 0, logicalWidth, headerBottom, status, headerBottom, 1f, hd, surface, accent,geometry.inset+(32-profileShift(hd.style,1f))*geometry.scale,false);
+                c.restore();
                 text(c, "10:18", 16, 24, 14, Color.WHITE, true);
                 text(c, "100%", logicalWidth - 49, 24, 12, Color.WHITE, false);
                 float pad=geometry.inset;
                 c.save(); c.clipRect(pad,status,logicalWidth-pad,headerBottom);
                 c.translate(pad,status+row/2f); c.scale(geometry.scale,geometry.scale); c.translate(0,-status-row/2f);
-                rect(c, 16, status + 8, 48, status + 40, accent, 100, 16);
+                float shift=profileShift(hd.style,1f);
+                rect(c, 16-shift, status + 8, 48-shift, status + 40, accent, 100, 16);
                 String[] chips = {"Tudo", "Random", "Música", "Podcasts"};
                 // Representative native chip widths; use the same fit transform as the real row.
-                float[] referenceWidths = {60f, 80f, 73f, 84f};
+                float[] referenceWidths = {60f, 80f, 73f, 86f};
                 float x = 60;
                 for (int i = 0; i < chips.length; i++) {
                     paint.setTypeface(Typeface.DEFAULT); paint.setTextSize(14);
