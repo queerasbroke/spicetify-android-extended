@@ -76,6 +76,8 @@ final class VisualFreedomStudio {
             if (headerOnly) for (int i : VISIBLE_STYLES) styleDrafts[i] = HomeHeaderSurface.loadStyle(activity, i);
             original = ThemeBackground.adjustments(activity);
             draft = original; initialFx=ThemeBackground.effects(activity); fx=initialFx;
+            saved=headerOnly?new java.util.TreeMap<>():ThemeBackground.savedEffects(activity);
+            current=new State(fx,draft);
             preview = new Preview(activity);
             preview.headerDetail = headerOnly;
             controls = SpotifyStyle.column(activity);
@@ -118,7 +120,12 @@ final class VisualFreedomStudio {
             if(!headerOnly) {
                 Button solo=compactButton("Image only",false);
                 solo.setOnClickListener(view->{preview.solo=!preview.solo;solo.setText(preview.solo?"Show Home":"Image only");preview.invalidate();});
-                body.addView(solo,actionRowParams());
+                LinearLayout history=new LinearLayout(activity);
+                undoButton=compactButton("Undo",false);redoButton=compactButton("Redo",false);
+                undoButton.setOnClickListener(view->travel(true));
+                redoButton.setOnClickListener(view->travel(false));
+                addAction(history,undoButton,false);addAction(history,redoButton,true);addAction(history,solo,true);
+                body.addView(history,actionRowParams());historyButtons();
             }
             ScrollView scroll = new ScrollView(activity);
             scroll.setFillViewport(false);
@@ -135,7 +142,7 @@ final class VisualFreedomStudio {
             reset.setOnClickListener(v -> {
                 if (headerOnly) draftHeader = HomeHeaderSurface.defaults(draftHeader.style);
                 else { draft = new ThemeBackground.Adjustments(false, 0, 50, 25, 100, 50, 50, true); fx=Effects.preset(0); }
-                before = false; updateCompare(); buildControls(); scroll.scrollTo(0, 0); render();
+                buildControls(); scroll.scrollTo(0, 0); edited();
             });
             buildControls();
             LinearLayout footer = new LinearLayout(activity);
@@ -154,7 +161,7 @@ final class VisualFreedomStudio {
             apply.setOnClickListener(v -> {
                 if (source == null) { Toast.makeText(activity, "Background is not ready.", Toast.LENGTH_SHORT).show(); return; }
                 if (headerOnly) { styleDrafts[draftHeader.style] = draftHeader; HomeHeaderSurface.saveAll(activity, draftHeader, styleDrafts, presets); }
-                else ThemeBackground.saveAdjustments(activity, draft, fx);
+                else ThemeBackground.saveAdjustments(activity, draft, fx,saved);
                 PatchSettings.markRestartRequired();
                 activity.refresh();
                 dialog.dismiss();
@@ -213,16 +220,85 @@ final class VisualFreedomStudio {
             return button;
         }
 
+        final java.util.ArrayDeque<State> undo=new java.util.ArrayDeque<>(),redo=new java.util.ArrayDeque<>();
+        final Map<String,Effects> saved;
+        State current;
+        boolean dragging;
+        Button undoButton,redoButton;
+        static final class State {
+            final Effects fx;
+            final ThemeBackground.Adjustments options;
+            State(Effects fx,ThemeBackground.Adjustments options){this.fx=fx;this.options=options;}
+        }
+        void historyButtons(){
+            if(undoButton!=null){
+                undoButton.setEnabled(!undo.isEmpty());
+                redoButton.setEnabled(!redo.isEmpty());
+            }
+        }
+        void checkpoint(){
+            if(headerOnly || dragging || (fx==current.fx && draft==current.options))return;
+            if(undo.size()>=40)undo.removeFirst();
+            undo.addLast(current);redo.clear();
+            current=new State(fx,draft);
+            historyButtons();
+        }
+        void travel(boolean back){
+            java.util.ArrayDeque<State> from=back?undo:redo;
+            if(from.isEmpty())return;
+            (back?redo:undo).addLast(current);
+            current=from.removeLast();
+            draft=current.options;fx=current.fx;
+            buildControls();edited();
+        }
+        void myLooks(){
+            String[] items=new String[saved.size()+1];items[0]="+ Save current effects";
+            int n=1;
+            for(String name:saved.keySet())items[n++]=name;
+            new AlertDialog.Builder(activity).setTitle("My looks · Apply saves changes")
+                .setItems(items,(dialog,i)->{
+                    if(i==0){nameLook();return;}
+                    String key=items[i];
+                    new AlertDialog.Builder(activity).setTitle(key)
+                        .setItems(new String[]{"Preview effects","Replace with current effects","Delete"},(d,choice)->{
+                            if(choice==0){fx=saved.get(key);buildControls();edited();return;}
+                            new AlertDialog.Builder(activity).setTitle((choice==1?"Replace ":"Delete ")+key+"?")
+                                .setPositiveButton(choice==1?"Replace":"Delete",(prompt,ok)->{
+                                    if(choice==1)saved.put(key,fx);else saved.remove(key);
+                                    buildControls();
+                                }).setNegativeButton("Cancel",null).show();
+                        }).setNegativeButton("Cancel",null).show();
+                }).setNegativeButton("Cancel",null).show();
+        }
+        void nameLook(){
+            EditText name=new EditText(activity);SpotifyStyle.style(name);name.setSingleLine(true);
+            name.setHint("Look name");
+            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Save current effects")
+                .setMessage("Keeps the effect stack only. Apply confirms your collection and edits. Cancel discards both.")
+                .setView(name).setPositiveButton("Add",null).setNegativeButton("Cancel",null).create();
+            d.show();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                String key=name.getText().toString().trim();
+                if(key.isEmpty()||key.length()>60||key.contains("\n")){name.setError("Use 1–60 characters");return;}
+                if(saved.containsKey(key)){name.setError("Name already used");return;}
+                if(saved.size()>=100){name.setError("Maximum 100 looks");return;}
+                saved.put(key,fx);d.dismiss();buildControls();
+            });
+        }
+
         void updateCompare() {
             if (compare != null) compare.setText(before ? "Show edits" : "Before / after");
         }
 
         void edited() {
+            checkpoint();
             before = false;
             updateCompare();
             render();
         }
 
+        int paletteField=Effects.PALETTE;
+        boolean showLayers;
         void buildControls() {
             controls.removeAllViews();
             if (headerOnly) { buildHeaderControls(); return; }
@@ -231,7 +307,11 @@ final class VisualFreedomStudio {
             recipes.setOnClickListener(view->new AlertDialog.Builder(activity).setTitle("Effects · keep framing and blur")
                     .setItems(Effects.LOOKS,(dialog,i)->{fx=Effects.preset(i);buildControls();edited();})
                     .setNegativeButton("Cancel",null).show());
-            controls.addView(SpotifyStyle.body(activity,"Stack distortion, color and texture. Clean removes effects only. The original file stays intact."));
+            Button mine=compactButton("My looks ("+saved.size()+")",false);
+            controls.addView(mine,actionRowParams());
+            mine.setOnClickListener(view->myLooks());
+            controls.addView(SpotifyStyle.body(activity,"Apply saves edits and My looks. Undo affects the image settings only. Blur and framing stay independent."));
+            effectSlider("Overall effect mix",Effects.MASTER);
             effectChoice("Distortion",Effects.WARP,Effects.WARPS);
             if(fx.get(Effects.WARP)>0){
                 effectSlider("Distortion mix",Effects.AMOUNT);
@@ -244,16 +324,52 @@ final class VisualFreedomStudio {
                 if(fx.get(Effects.TONE)<=2){
                     Button palette=compactButton("Map · "+PALETTE_NAMES[fx.get(Effects.PALETTE)],false);
                     controls.addView(palette,actionRowParams());
-                    palette.setOnClickListener(view->chooseCollection(false,false));
+                    effectToggle("Reverse map",Effects.INVERT_MAP,"Swap the colors assigned to shadows and highlights.");
+                    palette.setOnClickListener(view->{paletteField=Effects.PALETTE;chooseCollection(false,false);});
                 }
                 effectSlider("Color mix",Effects.MIX);
+            }
+            Button layers=compactButton((showLayers?"− ":"+ ")+"Gradient & pattern · "+
+                    Effects.WASHES[fx.get(Effects.WASH)]+" / "+Effects.PATTERNS[fx.get(Effects.PATTERN)],false);
+            controls.addView(layers,actionRowParams());
+            layers.setOnClickListener(view->{showLayers=!showLayers;buildControls();});
+            if(showLayers){
+                effectChoice("Gradient",Effects.WASH,Effects.WASHES);
+                int wash=fx.get(Effects.WASH);
+                if(wash!=0){
+                    Button ink=compactButton("Overlay · "+PALETTE_NAMES[fx.get(Effects.INK)],false);
+                    controls.addView(ink,actionRowParams());
+                    ink.setOnClickListener(view->{paletteField=Effects.INK;chooseCollection(false,false);});
+                    effectToggle("Reverse gradient",Effects.FLIP,"Invert the color order without rotating the pattern.");
+                    if(wash==3||wash==4||wash==7){
+                        effectSlider("Center X",Effects.CENTER_X);
+                        effectSlider("Center Y",Effects.CENTER_Y);
+                    }
+                    effectChoice("Blend",Effects.BLEND,Effects.BLENDS);
+                    effectSlider("Gradient opacity",Effects.ALPHA);
+                    if(wash!=3 && wash!=4 && wash!=7)
+                        slider("Gradient angle",0,359,fx.get(Effects.ROTATE),"°",100+Effects.ROTATE);
+                    if(wash>=5)slider("Repetitions",1,10,fx.get(Effects.REPEAT),"",100+Effects.REPEAT);
+                }
+                effectChoice("Pattern",Effects.PATTERN,Effects.PATTERNS);
+                if(fx.get(Effects.PATTERN)!=0){
+                    effectChoice("Pattern ink",Effects.DYE,Effects.DYES);
+                    if(fx.get(Effects.DYE)==3){
+                        Button pigment=compactButton("Pattern · "+PALETTE_NAMES[fx.get(Effects.PIGMENT)],false);
+                        controls.addView(pigment,actionRowParams());
+                        pigment.setOnClickListener(view->{paletteField=Effects.PIGMENT;chooseCollection(false,false);});
+                    }
+                    effectSlider("Pattern intensity",Effects.WEIGHT);
+                    effectSlider("Pattern scale",Effects.SCALE);
+                    slider("Pattern angle",0,359,fx.get(Effects.TILT),"°",100+Effects.TILT);
+                }
             }
             effectChoice("Texture",Effects.TEXTURE,Effects.TEXTURES);
             if(fx.get(Effects.TEXTURE)>0){
                 effectSlider("Texture intensity",Effects.DEPTH);
                 effectSlider("Texture scale",Effects.PERIOD);
             }
-            if(fx.get(Effects.WARP)==2 || fx.get(Effects.TEXTURE)==1 || fx.get(Effects.TEXTURE)==5){
+            if(fx.get(Effects.WARP)==2 || fx.get(Effects.TEXTURE)==1 || fx.get(Effects.TEXTURE)==5 || fx.get(Effects.TEXTURE)==7 || fx.get(Effects.TEXTURE)==8 || fx.get(Effects.TEXTURE)==10){
                 Button shuffle=compactButton("New noise pattern",false);
                 controls.addView(shuffle,actionRowParams());
                 shuffle.setOnClickListener(view->{fx=fx.with(Effects.SEED,(fx.get(Effects.SEED)+31)%101);edited();});
@@ -275,6 +391,10 @@ final class VisualFreedomStudio {
             controls.addView(SpotifyStyle.body(activity, "Sample layout, not the live Spotify page. Apply saves your edits; restart once to see the actual result."));
         }
 
+        void effectToggle(String title,int field,String hint){
+            SpotifyStyle.toggleRow(controls,title,hint,fx.get(field)!=0,
+                (button,on)->{fx=fx.with(field,on?1:0);edited();});
+        }
         void effectSlider(String label,int id){slider(label,0,100,fx.get(id),"%",100+id);}
         void effectChoice(String title,int id,String[] names) {
             Button picker=compactButton(title+" · "+names[fx.get(id)],false);
@@ -443,10 +563,69 @@ final class VisualFreedomStudio {
         int draftHeaderValue(int field) {
             return draftHeader.value(field);
         }
+        String normalizeQuery(String value){
+            return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replace("#","").trim();
+        }
+        void searchPalette(boolean paired,boolean glow){
+            EditText input=new EditText(activity);
+            SpotifyStyle.style(input);input.setSingleLine(true);
+            input.setHint("Name, collection or HEX");
+            java.util.List<Integer> ids=new java.util.ArrayList<>();
+            java.util.List<String> tags=new java.util.ArrayList<>();
+            int start=paired?CLASSIC_COUNT:0;
+            for(int i=start;i<PALETTE_NAMES.length;i++){
+                String family=i<CLASSIC_COUNT?"Original":COLLECTIONS[(i-CLASSIC_COUNT)/COLLECTION_SIZE];
+                StringBuilder tag=new StringBuilder(PALETTE_NAMES[i]).append(' ').append(family);
+                for(int color:paletteColors(i))tag.append(' ').append(String.format(Locale.ROOT,"%06x",color&0xffffff));
+                tags.add(normalizeQuery(tag.toString()));ids.add(i);
+            }
+            android.widget.ArrayAdapter<Integer> rows=new android.widget.ArrayAdapter<Integer>(
+                activity,android.R.layout.simple_list_item_1,ids){
+                @Override public View getView(int position,View convert,android.view.ViewGroup parent){
+                    TextView label=(TextView)super.getView(position,convert,parent);
+                    int id=getItem(position);
+                    label.setText(PALETTE_NAMES[id]);
+                    int[] stops=paletteColors(id);
+                    if(!headerOnly && paletteField==Effects.PALETTE && fx.get(Effects.TONE)==1)
+                        stops=new int[]{stops[0],stops[stops.length-1]};
+                    if(glow)stops=new int[]{stops[0],stops[stops.length/2],stops[stops.length-1]};
+                    android.graphics.drawable.GradientDrawable sample=new android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,stops);
+                    sample.setCornerRadius(SpotifyStyle.dp(activity,6));
+                    sample.setBounds(0,0,SpotifyStyle.dp(activity,72),SpotifyStyle.dp(activity,22));
+                    label.setCompoundDrawablesRelative(null,null,sample,null);
+                    label.setCompoundDrawablePadding(SpotifyStyle.dp(activity,8));
+                    return label;
+                }
+            };
+            AlertDialog chooser=new AlertDialog.Builder(activity).setCustomTitle(input)
+                .setAdapter(rows,(dialog,index)->{
+                    int id=rows.getItem(index);
+                    if(!headerOnly)fx=fx.with(paletteField,id);
+                    else if(paired)draftHeader=applyLook(draftHeader,id);
+                    else draftHeader=glow?glowPalette(draftHeader,id):applyPalette(draftHeader,id);
+                    buildControls();edited();
+                }).setNegativeButton("Cancel",null).create();
+            input.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+                public void onTextChanged(CharSequence s,int a,int b,int c){}
+                public void afterTextChanged(android.text.Editable s){
+                    String query=normalizeQuery(s.toString());
+                    ids.clear();
+                    for(int i=0;i<tags.size();i++)if(tags.get(i).contains(query))ids.add(start+i);
+                    rows.notifyDataSetChanged();chooser.getListView().setSelection(0);
+                    input.setError(ids.isEmpty()?"No matches":null);
+                }
+            });
+            chooser.show();
+        }
+
         void chooseCollection(boolean paired,boolean glow) {
             String[] categories=java.util.Arrays.copyOf(COLLECTIONS,COLLECTIONS.length+(paired?0:1));
             if(!paired)categories[COLLECTIONS.length]="Original palettes · 74";
             new AlertDialog.Builder(activity).setTitle(paired?"Retro · colors + effect":glow?"Glow palettes":"Color palettes")
+                    .setNeutralButton("Search",(dialog,index)->searchPalette(paired,glow))
                     .setItems(categories,(dialog,i)->{
                         int first=i==COLLECTIONS.length?0:CLASSIC_COUNT+i*COLLECTION_SIZE;
                         int last=i==COLLECTIONS.length?CLASSIC_COUNT:first+COLLECTION_SIZE;
@@ -492,7 +671,7 @@ final class VisualFreedomStudio {
                 @Override public View getView(int position,View convertView,android.view.ViewGroup parent) {
                     TextView text=(TextView)super.getView(position,convertView,parent);
                     int[] stops=HomeHeaderSurface.paletteColors(first+position);
-                    if(!headerOnly && fx.get(Effects.TONE)==1)stops=new int[]{stops[0],stops[stops.length-1]};
+                    if(!headerOnly && paletteField==Effects.PALETTE && fx.get(Effects.TONE)==1)stops=new int[]{stops[0],stops[stops.length-1]};
                     if(glow)stops=new int[]{stops[0],stops[stops.length/2],stops[stops.length-1]};
                     android.graphics.drawable.GradientDrawable strip=new android.graphics.drawable.GradientDrawable(
                             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,stops);
@@ -506,7 +685,7 @@ final class VisualFreedomStudio {
             new AlertDialog.Builder(activity).setTitle(title)
                     .setNeutralButton("Collections",(dialog,which)->chooseCollection(false,glow))
                     .setAdapter(adapter,(dialog,which)->{
-                        if(!headerOnly)fx=fx.with(Effects.PALETTE,first+which);
+                        if(!headerOnly)fx=fx.with(paletteField,first+which);
                         else draftHeader=glow?HomeHeaderSurface.glowPalette(draftHeader,first+which):HomeHeaderSurface.applyPalette(draftHeader,first+which);
                         buildControls(); edited();
                     }).setNegativeButton("Cancel",null).show();
@@ -694,8 +873,8 @@ final class VisualFreedomStudio {
                             field == 4 ? v : draft.x, field == 5 ? v : draft.y, draft.singleLayer);
                     edited();
                 }
-                @Override public void onStartTrackingTouch(SeekBar bar) {}
-                @Override public void onStopTrackingTouch(SeekBar bar) {}
+                @Override public void onStartTrackingTouch(SeekBar bar) {dragging=true;}
+                @Override public void onStopTrackingTouch(SeekBar bar) {dragging=false;checkpoint();}
             });
         }
 
