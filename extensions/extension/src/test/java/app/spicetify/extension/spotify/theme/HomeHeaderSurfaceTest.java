@@ -347,8 +347,8 @@ public class HomeHeaderSurfaceTest {
                 .with(HomeHeaderSurface.EQ_PITCH,7).with(HomeHeaderSurface.EQ_PATTERN,3);
         assertEquals(18,HomeHeaderSurface.extraHeight(base));
         assertEquals(0,HomeHeaderSurface.extraHeight(base.with(HomeHeaderSurface.EQ_HEIGHT,4)));
-        assertEquals(170,HomeHeaderSurface.PALETTE_NAMES.length);
-        assertEquals(74,HomeHeaderSurface.GRADIENT_PRESETS.length);
+        assertEquals(242,HomeHeaderSurface.PALETTE_NAMES.length);
+        assertEquals(98,HomeHeaderSurface.GRADIENT_PRESETS.length);
         android.graphics.Canvas canvas=new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(384,102,android.graphics.Bitmap.Config.ARGB_8888));
         android.graphics.Paint paint=new android.graphics.Paint();
         for(int mode=0;mode<4;mode++){
@@ -407,12 +407,47 @@ public class HomeHeaderSurfaceTest {
             fx.write(editor);
             editor.apply();
             ThemeBackground.Effects saved=ThemeBackground.Effects.read(p);
-            for(int k=0;k<=ThemeBackground.Effects.SEED;k++)assertEquals(fx.get(k),saved.get(k));
+            for(int k=0;k<=ThemeBackground.Effects.INVERT_MAP;k++)assertEquals(fx.get(k),saved.get(k));
             int[] pixels=original.clone();
             saved.process(pixels,2,3,HomeHeaderSurface.paletteColors(saved.get(ThemeBackground.Effects.PALETTE)),original);
             if(i==0)assertArrayEquals(original,pixels);
             for(int j=0;j<pixels.length;j++)assertEquals(original[j]>>>24,pixels[j]>>>24);
         }
         p.edit().clear().apply();
+    }
+
+    @Test public void layersAreIndependentAndRetiredShapesMigrate(){
+        assertEquals(HomeHeaderSurface.FLOATING,HomeHeaderSurface.defaults(12).style);
+        assertEquals(HomeHeaderSurface.UNDERLINE,HomeHeaderSurface.defaults(14).style);
+        assertEquals(HomeHeaderSurface.GRADIENT,HomeHeaderSurface.defaults(15).style);
+        ThemeBackground.Effects fx=ThemeBackground.Effects.preset(0)
+                .with(ThemeBackground.Effects.WASH,1).with(ThemeBackground.Effects.ALPHA,100)
+                .with(ThemeBackground.Effects.ROTATE,270).with(ThemeBackground.Effects.INK,241);
+        assertEquals(270,fx.get(ThemeBackground.Effects.ROTATE));
+        assertEquals(0,fx.get(ThemeBackground.Effects.PALETTE));
+        int[] pixels={0xff000000,0xff000000,0xff000000};
+        fx.process(pixels,1,3,HomeHeaderSurface.paletteColors(0),null);
+        assertTrue(pixels[0]!=pixels[2]);
+        assertFalse(fx.with(ThemeBackground.Effects.ALPHA,0).active());
+    }
+
+    @Test public void namedLooksSaveWithEditsAndDoNotReplaceThePhoto(){
+        Context c=RuntimeEnvironment.getApplication();
+        java.util.Map<String,ThemeBackground.Effects> previous=ThemeBackground.savedEffects(c);
+        ThemeBackground.Adjustments settings=ThemeBackground.adjustments(c);
+        ThemeBackground.Effects old=ThemeBackground.effects(c);
+        try{
+            java.util.Map<String,ThemeBackground.Effects> looks=new java.util.TreeMap<>();
+            for(int i=0;i<ThemeBackground.Effects.LOOKS.length;i++){
+                ThemeBackground.Effects fx=ThemeBackground.Effects.preset(i);
+                assertEquals(fx.encode(),ThemeBackground.Effects.decode(fx.encode()).encode());
+                assertFalse(fx.with(ThemeBackground.Effects.MASTER,0).active());
+                looks.put(ThemeBackground.Effects.LOOKS[i],fx);
+            }
+            ThemeBackground.saveAdjustments(c,settings,old,looks);
+            java.util.Map<String,ThemeBackground.Effects> loaded=ThemeBackground.savedEffects(c);
+            assertEquals(looks.keySet(),loaded.keySet());
+            for(String name:looks.keySet())assertEquals(looks.get(name).encode(),loaded.get(name).encode());
+        }finally{ThemeBackground.saveAdjustments(c,settings,old,previous);}
     }
 }
