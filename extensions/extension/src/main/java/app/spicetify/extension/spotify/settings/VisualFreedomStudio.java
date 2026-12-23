@@ -249,6 +249,8 @@ final class VisualFreedomStudio {
             (back?redo:undo).addLast(current);
             current=from.removeLast();
             draft=current.options;fx=current.fx;
+            // Restoring a snapshot skips checkpoint(), so refresh both actions here.
+            historyButtons();
             buildControls();edited();
         }
         void myLooks(){
