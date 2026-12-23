@@ -36,7 +36,7 @@ public final class HomeHeaderSurface {
 
     // Keep the persisted IDs 0–4 stable; append Solid to avoid migrating existing designs.
     public static final int NATIVE = 0, ORIGINAL = NATIVE, CLEAR = 1, FLOATING = 2, GRADIENT = 3, EDITORIAL = 4, SOLID = 5, PILLS = 6, UNDERLINE = 7, COMPACT = 8, AQUA=12, TUNER=13, CITY=14, SUN=15, LAST_STYLE = SUN;
-    public static final int[] VISIBLE_STYLES={CLEAR,FLOATING,GRADIENT,EDITORIAL,SOLID,PILLS,UNDERLINE,COMPACT,AQUA,TUNER,CITY,SUN};
+    public static final int[] VISIBLE_STYLES={CLEAR,FLOATING,GRADIENT,EDITORIAL,SOLID,PILLS,UNDERLINE,COMPACT,TUNER};
     public static int visibleIndex(int style){
         for(int i=0;i<VISIBLE_STYLES.length;i++)if(VISIBLE_STYLES[i]==style)return i;
         return 0;
@@ -51,7 +51,32 @@ public final class HomeHeaderSurface {
     public static final String[] COLOR_NAMES = {"Theme", "Black", "White", "Theme accent", "Custom HEX"};
     // Preserve direction IDs 0–4 from previously saved designs.
     public static final String[] DIRECTIONS = {"Top to bottom", "Bottom to top", "Left to right", "Right to left",
-            "Top left to bottom right", "Bottom right to top left", "Top right to bottom left", "Bottom left to top right", "Custom angle"};
+            "Top left to bottom right", "Bottom right to top left", "Top right to bottom left", "Bottom left to top right", "Custom angle",
+            "0°",
+            "15°",
+            "30°",
+            "45°",
+            "60°",
+            "75°",
+            "90°",
+            "105°",
+            "120°",
+            "135°",
+            "150°",
+            "165°",
+            "180°",
+            "195°",
+            "210°",
+            "225°",
+            "240°",
+            "255°",
+            "270°",
+            "285°",
+            "300°",
+            "315°",
+            "330°",
+            "345°"
+    };
     public static final int LINEAR_GRADIENT=0, REFLECTED_GRADIENT=1, RADIAL_GRADIENT=2, SPLIT_GRADIENT=3;
     public static final String[] GRADIENT_MODES={"Linear", "Reflected / satin", "Radial glow", "Soft split", "Ripple", "Color bands", "Halo rings"};
     public static final String[] GLOW_ORIGINS={"Center","Top","Bottom","Left","Right","Top left","Top right","Bottom left","Bottom right"};
@@ -215,7 +240,79 @@ public final class HomeHeaderSurface {
             "Rental Sticker",
             "Snow After Midnight",
             "Pause Frame",
-            "Signal Loss"
+            "Signal Loss",
+            "Plim de cetim",
+            "Intervalo tropical",
+            "Órbita de domingo",
+            "Novela das oito",
+            "Croma aberto",
+            "Fantasia ótica",
+            "Manchete solar",
+            "Esfera de vidro",
+            "Sinal de verão",
+            "Vetor de luz",
+            "Estúdio 89",
+            "Satélite rosa",
+            "Festa de garagem",
+            "Balneário 1993",
+            "Tracking manual",
+            "Locadora 24h",
+            "Fita rebobinada",
+            "Férias em fita",
+            "Flash de aniversário",
+            "Luz de cozinha",
+            "Câmera emprestada",
+            "Domingo chuvoso",
+            "Reprise da tarde",
+            "Rua de neon",
+            "Gloss de uva",
+            "Rímel holográfico",
+            "Borboleta de strass",
+            "Bolsa de gel",
+            "Lente chiclete",
+            "Cristal de bolso",
+            "Brinco de CD",
+            "Motorola pérola",
+            "Cyber diva",
+            "Tule eletrônico",
+            "Lacre de prata",
+            "Spray de glitter",
+            "Flyer dobrado",
+            "Entrada VIP",
+            "Pista ácida",
+            "Sombra ultravioleta",
+            "Carimbo na mão",
+            "Lista amiga",
+            "Laser de bolso",
+            "Lona de circo",
+            "Catraca livre",
+            "Borracha neon",
+            "Papel térmico",
+            "Flash estourado",
+            "Piscina de shopping",
+            "Calçadão lilás",
+            "Praça de alimentação",
+            "Elevador panorâmico",
+            "Miragem do sertão",
+            "Nuvem de caju",
+            "Sauna de hotel",
+            "Jardim artificial",
+            "Praia de plástico",
+            "Recepção 24h",
+            "Escada rolante",
+            "Fonte luminosa",
+            "Carmim teatral",
+            "Veludo cassis",
+            "Camarim dourado",
+            "Espelho fumê",
+            "Lantejoula verde",
+            "Chuva de cetim",
+            "Boate do centro",
+            "Luz de ribalta",
+            "Máscara de ópera",
+            "Pó de arroz",
+            "Paetê ametista",
+            "Cortina final"
     };
     private static final int[][] PALETTES={
             {0xff261337,0xff9b58c9,0xff48194f},{0xff312347,0xffc5b2e9,0xff5d428e},
@@ -382,7 +479,79 @@ public final class HomeHeaderSurface {
             {0xff49304F,0xffD7465F,0xffFCB357,0xffF8E6A4},
             {0xff211D26,0xff54535B,0xffC0BABD,0xffF6EEDF},
             {0xff372842,0xff9F5FAC,0xffE8B3E7,0xffBDEFE8},
-            {0xff27152C,0xffAA2174,0xffF264A1,0xff4AE0C8,0xff214842}
+            {0xff27152C,0xffAA2174,0xffF264A1,0xff4AE0C8,0xff214842},
+            {0xff301A4D,0xffA5509E,0xffFFC1A0,0xffFFF8D7,0xff6BDCC7},
+            {0xff162C35,0xff008C87,0xffA6DB69,0xffF9E653,0xffFF784B},
+            {0xff49365E,0xff9175DA,0xffF5DBFF,0xffF18ACD,0xffA12454},
+            {0xff381626,0xff8E243C,0xffE65B46,0xffF7AD68,0xffFDE9A8},
+            {0xff102F32,0xff1A9E92,0xff9BFAD2,0xffD3B6FF,0xff8038B6},
+            {0xff401257,0xffC42BA2,0xffF0617A,0xffFACA64,0xffFEF5D0},
+            {0xff32161D,0xffA83A21,0xffF7842D,0xffF8D56D,0xffFDF1DF},
+            {0xff363648,0xff6FA7B7,0xffE3FDFF,0xffF5BDE5,0xff874781},
+            {0xff194741,0xff5AA75E,0xffDDE655,0xffF8AB38,0xffEE4856},
+            {0xff33145F,0xff7254D1,0xff41CDE5,0xffB9FFF3,0xffFFFADE},
+            {0xff432137,0xff973A78,0xffE187A2,0xffF4DAAC,0xffC28047},
+            {0xff381534,0xffAC3388,0xffFF78BD,0xffFFF4DA,0xff85DFC8},
+            {0xff351D33,0xff8C465F,0xffD27A69,0xffFFC697,0xffFDE8C5},
+            {0xff294444,0xff548E85,0xffB3D3B1,0xffFEE49D,0xffF48E75},
+            {0xff2B2939,0xff66697B,0xffC7B4CB,0xffF1E7E3,0xffDD819A},
+            {0xff231929,0xff934963,0xffFB566C,0xffF4CB77,0xff76C8AB},
+            {0xff302926,0xff826247,0xffCCA265,0xffF7D9AF,0xffF5F3E7},
+            {0xff354151,0xff598999,0xff8CC7C2,0xffF6E4C7,0xffF69681},
+            {0xff421947,0xff9C5991,0xffF0AED2,0xffFFF3E6,0xffACD6C9},
+            {0xff312821,0xff737042,0xffC5AD61,0xffF7D691,0xffFFEFDB},
+            {0xff29202E,0xff715069,0xffB77984,0xffE3B6A4,0xffF4EAD3},
+            {0xff2D2936,0xff565974,0xffA29EA8,0xffE0D2C4,0xffF8EACB},
+            {0xff481A25,0xff9B3338,0xffE58D53,0xffF8D274,0xffCCE5B7},
+            {0xff241D30,0xff693775,0xffC45981,0xffFDAB8F,0xff84DED0},
+            {0xff370D4B,0xff8724A8,0xffE182F2,0xffFFE6FF,0xffBD8ADC},
+            {0xff342945,0xff9A86BA,0xffF0F8FF,0xff9DE8DE,0xff6186A3},
+            {0xff532051,0xffE7579C,0xffFCBAD8,0xffFFF3E6,0xffA678DA},
+            {0xff174047,0xff1CA999,0xff92FAD3,0xffF3FFC8,0xffDCD782},
+            {0xff65133A,0xffD63576,0xffFF87B0,0xffFFE6EB,0xffFF997C},
+            {0xff51406B,0xffA79BDD,0xffFFFEFC,0xff9AE8E9,0xff795BB8},
+            {0xff343142,0xffA2A5AD,0xffD5FAF9,0xffF4E1FF,0xffEDABBA},
+            {0xff533948,0xffAC818F,0xffFFE2DF,0xffFFFFF8,0xffC8A3B7},
+            {0xff340839,0xffC4167C,0xffFF5593,0xffFFB980,0xffFFF4BB},
+            {0xff372E47,0xff9C71AC,0xffFAD6FF,0xffA5ECDD,0xff4EB1AC},
+            {0xff2C2C33,0xff646579,0xffF4F3FD,0xff9995AA,0xffE3CFEC},
+            {0xff541046,0xffB53795,0xffE789EE,0xffFBD4CF,0xffFAF78C},
+            {0xff281C32,0xff852698,0xffE95572,0xffFFAC39,0xffFFE96A},
+            {0xff17171B,0xff523339,0xffE04032,0xffFE8845,0xffFFE1A5},
+            {0xff192019,0xff496B29,0xffBDE726,0xffFEF67A,0xffF69135},
+            {0xff280D38,0xff682AD2,0xffB47AFF,0xffE3BAFF,0xffFEE1FF},
+            {0xff30182E,0xff912769,0xffF34DB6,0xffFCAF84,0xffFFF3BB},
+            {0xff17282A,0xff098579,0xff51FFB6,0xffE9FF75,0xffFFC239},
+            {0xff351343,0xff8D2EFF,0xffF664E2,0xffFFF6FA,0xff51EFC7},
+            {0xff451924,0xffBA243C,0xffFD7541,0xffFDE9A6,0xff53BEAB},
+            {0xff2F2833,0xff734260,0xffE4768F,0xffF7BBA9,0xffCAFF98},
+            {0xff181925,0xff516071,0xffA2BDBD,0xffFFFA9F,0xffD2EC38},
+            {0xff242326,0xff60545F,0xffA995AA,0xffF5ECDB,0xffFF705A},
+            {0xff2A1D30,0xffA14443,0xffFF843E,0xffFFF1BB,0xffFFFFF6},
+            {0xff1C4746,0xff27A69F,0xff95F5DA,0xffFEEAC7,0xffF1A1C2},
+            {0xff542A72,0xff9766CF,0xffDCA8F3,0xffFFE1E5,0xffFFC479},
+            {0xff433241,0xff98606B,0xffF29880,0xffFBE6AC,0xff83CAB6},
+            {0xff343444,0xff597595,0xff9BD7DE,0xffF0F5EA,0xffEAB2D5},
+            {0xff532438,0xffBF5242,0xffF7A55C,0xffFAE3A2,0xff84CDB1},
+            {0xff70243B,0xffDB5055,0xffFD936F,0xffFFD9B0,0xffFFF9DD},
+            {0xff32384D,0xff786CA1,0xffCDA5C4,0xffF3D3C8,0xffFAEDD0},
+            {0xff2C3D30,0xff549B73,0xffB7CF8A,0xffF5DC9A,0xffFC88A6},
+            {0xff363253,0xff7851B4,0xffEF79D3,0xffFFBAA4,0xff91F9D8},
+            {0xff482635,0xff913555,0xffE16C83,0xffFFBC9F,0xffF7EEBB},
+            {0xff34263D,0xff7E6791,0xffCDB1D4,0xffF9EBFA,0xff85D4DE},
+            {0xff292C4B,0xff367C99,0xff59E4D1,0xffF5FFEF,0xffF48ADC},
+            {0xff200D17,0xff6B102A,0xffC52145,0xffFF7572,0xffFFD9A5},
+            {0xff210D23,0xff501B50,0xff813875,0xffC280A1,0xffE9C5CB},
+            {0xff311C19,0xff815136,0xffCFA05C,0xffFFF2B5,0xffB37147},
+            {0xff211F27,0xff605165,0xffB1A1B3,0xffEBDCEF,0xff857488},
+            {0xff102A25,0xff176348,0xff5BBC86,0xffECF5BC,0xffB79649},
+            {0xff34152A,0xff7A2A53,0xffC45E7F,0xffFAB5BF,0xffFFF0DC},
+            {0xff2D0A2F,0xff99196F,0xffE43C8D,0xffFF877C,0xffFAD774},
+            {0xff2D1D2B,0xff744049,0xffCA795D,0xffFABC7C,0xffFFF1B2},
+            {0xff241C26,0xff544A56,0xffB29B91,0xffF4E6D8,0xff9B293F},
+            {0xff483335,0xff937075,0xffD5A9A3,0xffFBE2D4,0xffFFF6EE},
+            {0xff271531,0xff64338A,0xffB15CC5,0xffFDE7FB,0xffCBA06F},
+            {0xff230818,0xff770A25,0xffB40D32,0xffE7574B,0xffF5C893}
     };
 
     public static final int RIPPLE=4, BANDS=5, RINGS=6, CUSTOM_ANGLE=8;
@@ -478,7 +647,7 @@ public final class HomeHeaderSurface {
             values[LIGHT_MID] |= 0xff000000;
             values[LIGHT_END_CHOICE]=clamp(values[LIGHT_END_CHOICE],0,4);
             values[LIGHT_END] |= 0xff000000;
-            values[LIGHT_DIRECTION]=clamp(values[LIGHT_DIRECTION],0,8);
+            values[LIGHT_DIRECTION]=clamp(values[LIGHT_DIRECTION],0,DIRECTIONS.length-1);
             values[LIGHT_ANGLE]=clamp(values[LIGHT_ANGLE],0,359);
             values[LIGHT_BALANCE]=clamp(values[LIGHT_BALANCE],5,95);
             values[EQ_HEIGHT]=clamp(values[EQ_HEIGHT],4,24);
@@ -495,6 +664,9 @@ public final class HomeHeaderSurface {
     }
     // Retired v2.0 shapes use a compatible live renderer when importing saved colors.
     private static int validStyle(int style) {
+        if(style==AQUA)return FLOATING;
+        if(style==CITY)return UNDERLINE;
+        if(style==SUN)return GRADIENT;
         if(style==9)return PILLS;
         if(style==10)return UNDERLINE;
         if(style==11)return EDITORIAL;
@@ -503,13 +675,9 @@ public final class HomeHeaderSurface {
     private static int clamp(int n, int lo, int hi) { return Math.max(lo, Math.min(hi, n)); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("spicetify_theme", Context.MODE_PRIVATE); }
     public static Design defaults(int style) {
-        if(style==AQUA)return applyLook(new Design(style,78,8,16,0,true,0),136);
+        style=validStyle(style);
         if(style==TUNER)return applyLook(new Design(style,90,0,0,0,false,0),87)
                 .with(EQ_HEIGHT,12).with(EQ_SPEED,1).with(EQ_PITCH,4);
-        if(style==CITY)return applyLook(new Design(style,90,0,0,0,false,0),152)
-                .with(EQ_HEIGHT,18).with(EQ_PITCH,8);
-        if(style==SUN)return applyLook(new Design(style,90,0,0,0,false,0),152)
-                .with(EQ_HEIGHT,20).with(EQ_PITCH,5).with(DIRECTION,1);
         if (style == PILLS) return new Design(style, 48, 8, 22, 0, true, 2);
         if (style == UNDERLINE) return new Design(style, 90, 0, 0, 0, false, 0).with(LINE_WIDTH,3);
         if (style == COMPACT) return new Design(style, 62, 0, 0, 0, false, 0);
@@ -522,7 +690,7 @@ public final class HomeHeaderSurface {
         return loadStyle(c, prefs(c).getInt("header_style", CLEAR));
     }
     public static Design loadStyle(Context c, int style) {
-        int slot = style>=9 && style<=11 ? style : validStyle(style);
+        int slot = style>=9 && style<=LAST_STYLE ? style : validStyle(style);
         style = validStyle(style);
         SharedPreferences p = prefs(c);
         Design d = defaults(style);
@@ -719,7 +887,31 @@ public final class HomeHeaderSurface {
             "Linear · chroma drag",
             "Ripple · VHS roll",
             "Radial · CRT bloom",
-            "Split · tape splice"
+            "Split · tape splice",
+            "Linear · Broadcast sweep",
+            "Satin · Studio glass",
+            "Rings · Orbit light",
+            "Split · Station break",
+            "Linear · Faded frame",
+            "Ripple · Tape flutter",
+            "Radial · Projector",
+            "Bands · Red leader",
+            "Linear · Pearl tilt",
+            "Satin · Chrome arc",
+            "Rings · Laser disc",
+            "Split · Foil edge",
+            "Ripple · Strobe",
+            "Bands · Rave stamp",
+            "Rings · Bass pulse",
+            "Split · Ticket tear",
+            "Linear · Beach haze",
+            "Radial · Atrium",
+            "Rings · Fountain",
+            "Satin · Waterline",
+            "Radial · Footlights",
+            "Satin · Satin fold",
+            "Ripple · Dressing mirror",
+            "Bands · Velvet seam"
     };
     // Mode, direction, angle, origin and transition point. Never replace colors or glow.
     private static final int[][] EFFECTS={
@@ -784,7 +976,31 @@ public final class HomeHeaderSurface {
             {0,8,182,0,58},
             {4,8,88,0,68},
             {2,0,0,0,74},
-            {3,8,4,0,39}
+            {3,8,4,0,39},
+            {0,8,12,1,33},
+            {1,8,77,3,60},
+            {6,8,0,4,44},
+            {3,8,167,6,70},
+            {0,8,191,5,54},
+            {4,8,98,2,39},
+            {2,8,0,7,67},
+            {5,8,172,1,33},
+            {0,8,63,4,60},
+            {1,8,117,6,44},
+            {6,8,0,8,70},
+            {3,8,301,5,54},
+            {4,8,29,7,39},
+            {5,8,153,1,67},
+            {6,8,0,3,33},
+            {3,8,245,4,60},
+            {0,8,84,8,44},
+            {2,8,0,5,70},
+            {6,8,0,2,54},
+            {1,8,277,7,39},
+            {2,8,0,3,67},
+            {1,8,109,4,33},
+            {4,8,339,6,60},
+            {5,8,71,8,44}
     };
     public static final int CLASSIC_COUNT=74, COLLECTION_SIZE=12;
     public static final String[] COLLECTIONS={
@@ -795,7 +1011,13 @@ public final class HomeHeaderSurface {
             "Y2K · Liquid Metal",
             "2000s · Web & Pop",
             "Vaporwave · Mall & Mirage",
-            "VHS · CRT & Glitch"
+            "VHS · CRT & Glitch",
+            "TV brasileira · Vinhetas",
+            "VHS · Fitas de família",
+            "Y2K · Bijuteria digital",
+            "Rave · Impressão fluorescente",
+            "Vaporwave · Litoral",
+            "Club · Cabaré elétrico"
     };
     private static final int[] PAIRINGS={
             42,43,44,45,43,42,45,44,43,45,42,44,
@@ -805,7 +1027,13 @@ public final class HomeHeaderSurface {
             58,59,60,61,59,58,61,60,58,61,59,60,
             62,63,64,65,62,64,65,63,62,64,63,65,
             66,67,68,69,66,67,68,69,67,68,66,69,
-            70,71,72,73,70,71,72,73,70,71,72,73
+            70,71,72,73,70,71,72,73,70,71,72,73,
+            74,75,76,77,75,74,77,76,77,74,76,75,
+            78,79,80,81,79,78,81,80,81,78,80,79,
+            82,83,84,85,83,82,85,84,85,82,84,83,
+            86,87,88,89,87,86,89,88,89,86,88,87,
+            90,91,92,93,91,90,93,92,93,90,92,91,
+            94,95,96,97,95,94,97,96,97,94,96,95
     };
     /** New collections are appended so all previous palette and effect IDs stay stable. */
     public static Design applyLook(Design d,int palette) {
@@ -890,6 +1118,7 @@ public final class HomeHeaderSurface {
         return new float[]{cx-h*x,cy-h*y,cx+h*x,cy+h*y};
     }
     static float[] linearCoordinates(RectF r,int direction) {
+        if(direction>=9)return angled(r,(direction-9)*15);
         float l=r.left,t=r.top,b=r.bottom,right=r.right;
         // The fixed vertical/horizontal coordinates keep legacy pixels identical.
         switch(direction) {

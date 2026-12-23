@@ -157,14 +157,46 @@ public final class ThemeBackground {
     /** Immutable, additive controls. A zeroed stack leaves every original pixel intact. */
     public static final class Effects {
         public static final int WARP=0, AMOUNT=1, SIZE=2, TONE=3, MIX=4, PALETTE=5,
-                TEXTURE=6, DEPTH=7, PERIOD=8, BLOOM=9, VIGNETTE=10, SHADE=11, SEED=12;
+                TEXTURE=6, DEPTH=7, PERIOD=8, BLOOM=9, VIGNETTE=10, SHADE=11, SEED=12,
+                WASH=13, INK=14, ALPHA=15, ROTATE=16, BLEND=17, PATTERN=18, WEIGHT=19, SCALE=20, TILT=21, REPEAT=22,
+                MASTER=23, FLIP=24, CENTER_X=25, CENTER_Y=26, DYE=27, PIGMENT=28, INVERT_MAP=29;
+        public static final String[] DYES={"Original","Light","Dark","Palette"};
+        public static final String[] WASHES={"Off","Linear","Satin","Spotlight","Diamond","Color bands","Ripple","Halo rings"};
+        public static final String[] BLENDS={"Normal","Screen","Multiply","Overlay","Difference"};
+        public static final String[] PATTERNS={"Off","Pinstripe","Grid","Checkerboard","Polka dots","Cross stitch","Chevron","Diamond mesh","Herringbone","Window blinds","Pixel stars","Barcode","Tartan"};
+        private static final int[] LAYER={0,170,35,90,0,0,28,42,0,3};
         public static final String[] WARPS={"Off","RGB split","VHS tracking","Pixel mosaic","Liquid glass","Mirror fold","Prism tiles"};
         public static final String[] TONES={"Off","Duotone","Gradient map","Solarize","Posterize","Negative","Cross process"};
-        public static final String[] TEXTURES={"Off","Film grain","CRT scanlines","Halftone print","Ordered dither","Film dust","RGB grille"};
+        public static final String[] TEXTURES={"Off","Film grain","CRT scanlines","Halftone print","Ordered dither","Film dust","RGB grille","Recycled paper","Magnetic tape","Woven silk","Photocopier"};
         public static final String[] LOOKS={"Clean","Rental VHS","Arcade monitor","Chrome orchid","Faded Super 8",
                 "Xerox flyer","Holographic disc","Pixel sunset","Infrared club","Peach cinema","Green terminal",
-                "Copy machine","Analog afterglow","Liquid pearl","Kaleidoscope","Midnight zine","Glitch pop"};
-        private static final String[] KEYS={"warp","amount","size","tone","mix","palette","texture","depth","period","bloom","vignette","shade","seed"};
+                "Copy machine","Analog afterglow","Liquid pearl","Kaleidoscope","Midnight zine","Glitch pop",
+            "Abertura 88",
+            "Croma prism",
+            "Fita de verão",
+            "Hotel tropical",
+            "Gloss holográfico",
+            "Rosa metálico",
+            "Rave xerox",
+            "Cartaz ácido",
+            "Litoral FM",
+            "Vapor pool",
+            "Cortina de veludo",
+            "Camarim",
+            "Vitrine 1999",
+            "Cromo de bolso",
+            "Fora do ar",
+            "Canal 13",
+            "Flash de pista",
+            "Rosa de cetim",
+            "Céu de acrílico",
+            "Sinal fantasma",
+            "Praia magnética",
+            "Laser de feira",
+            "Xerox violeta",
+            "Pérola líquida"
+        };
+        private static final String[] KEYS={"warp","amount","size","tone","mix","palette","texture","depth","period","bloom","vignette","shade","seed","wash","ink","alpha","rotate","blend","pattern","weight","scale","tilt","repeat","master","flip","center_x","center_y","dye","pigment","invert_map"};
         private static final int[][] RECIPES={
             {0,40,35,0,60,0,0,30,35,0,0,0,0},
             {2,46,32,6,31,0,2,36,28,20,30,21,11},
@@ -182,26 +214,72 @@ public final class ThemeBackground {
             {4,38,72,2,63,131,0,36,25,23,23,25,0},
             {6,90,72,2,42,151,0,25,36,15,17,27,3},
             {5,65,22,1,86,165,3,40,19,0,28,36,4},
-            {2,65,53,2,53,161,6,22,38,12,26,25,10}
+            {2,65,53,2,53,161,6,22,38,12,26,25,10},
+            {0,40,35,6,35,0,2,20,25,23,24,14,0,2,170,43,73,1,1,19,24,20,3},
+            {1,38,22,0,60,0,6,26,26,0,22,20,0,4,174,36,40,3,7,26,48,15,3},
+            {2,41,45,6,32,0,8,32,22,24,26,12,47,1,183,28,95,1,9,16,38,90,3},
+            {0,0,0,2,54,189,7,17,20,0,13,18,0,3,190,36,0,3,12,24,57,0,3},
+            {4,17,74,2,42,200,0,30,35,28,13,23,0,6,195,31,117,1,10,38,52,12,3},
+            {0,0,0,1,26,198,1,10,15,14,20,10,0,2,201,51,81,3,4,21,24,45,3},
+            {3,22,19,4,52,0,10,50,31,0,21,19,0,5,206,44,32,3,11,23,64,5,5},
+            {0,0,0,3,30,0,4,17,28,0,24,18,0,1,208,39,125,4,3,25,43,30,3},
+            {2,21,30,6,28,0,2,20,19,12,20,26,8,7,218,39,0,3,2,27,44,22,4},
+            {4,37,52,0,50,0,1,13,20,25,20,19,0,1,225,44,110,1,6,19,53,90,3},
+            {0,0,0,2,60,230,9,17,14,10,40,19,0,6,231,33,0,2,8,18,46,0,5},
+            {0,0,0,6,27,0,5,12,22,35,29,14,11,3,232,42,0,1,5,18,35,45,3},
+            {0,40,35,2,32,195,1,9,19,20,21,25,4,3,196,38,0,1,10,50,53,14,3,90,1,76,22,3,194,0},
+            {1,29,27,2,71,200,9,17,34,15,11,27,2,2,204,56,77,3,1,30,15,115,3,88,1,50,50,3,197,0},
+            {2,80,71,6,69,0,8,49,53,14,41,22,8,5,170,28,90,4,11,28,73,90,8,93,0,50,50,3,175,0},
+            {1,68,53,1,84,178,2,51,22,32,38,18,9,7,179,43,0,3,2,23,32,0,6,85,0,34,67,1,180,1},
+            {3,20,35,3,28,0,6,21,17,24,22,23,11,4,211,63,0,4,3,41,42,30,2,94,1,23,32,3,208,0},
+            {0,0,0,2,52,235,9,21,18,16,29,21,1,6,230,46,115,3,8,15,64,35,4,95,0,50,50,3,241,0},
+            {4,23,59,2,64,218,1,11,25,29,18,20,0,3,227,57,0,1,4,34,28,20,3,85,0,70,20,3,219,0},
+            {5,68,88,5,22,0,2,29,22,12,23,17,0,1,181,27,47,4,9,27,54,90,3,96,1,50,50,2,180,0},
+            {2,31,31,2,43,222,5,25,36,25,25,20,14,1,218,39,93,1,6,36,53,0,4,97,0,50,50,3,183,0},
+            {6,78,48,6,39,0,6,27,22,21,31,23,1,7,211,54,0,3,7,42,61,4,6,95,1,44,55,3,206,0},
+            {0,0,0,1,93,209,10,63,14,0,22,16,19,5,194,30,155,3,5,30,37,0,6,100,0,50,50,2,180,0},
+            {4,61,85,2,60,199,1,8,28,39,31,24,5,4,201,41,0,1,12,14,70,38,3,89,1,66,30,3,226,1}
         };
         private final int[] v;
         private Effects(int[] values) {
-            v=values.clone();
+            v=java.util.Arrays.copyOf(values,KEYS.length);
+            if(values.length<KEYS.length){
+                int[] tail={100,0,50,50,0,170,0};
+                for(int i=Math.max(values.length,23);i<KEYS.length;i++)v[i]=tail[i-23];
+            }
+            if(values.length==13)System.arraycopy(LAYER,0,v,13,LAYER.length);
             for(int i=0;i<v.length;i++) {
-                int max=i==WARP?WARPS.length-1:i==TONE?TONES.length-1:i==TEXTURE?TEXTURES.length-1:
-                        i==PALETTE?HomeHeaderSurface.PALETTE_NAMES.length-1:100;
+                int max=i==DYE?DYES.length-1:i==FLIP||i==INVERT_MAP?1:i==WARP?WARPS.length-1:i==TONE?TONES.length-1:i==TEXTURE?TEXTURES.length-1:
+                        i==WASH?WASHES.length-1:i==BLEND?BLENDS.length-1:i==PATTERN?PATTERNS.length-1:
+                        i==ROTATE||i==TILT?359:i==REPEAT?10:i==PALETTE||i==INK||i==PIGMENT?HomeHeaderSurface.PALETTE_NAMES.length-1:100;
                 v[i]=Math.max(0,Math.min(max,v[i]));
             }
         }
         public static Effects preset(int n){return new Effects(RECIPES[Math.max(0,Math.min(n,RECIPES.length-1))]);}
         public int get(int i){return v[i];}
         public Effects with(int i,int value){int[] a=v.clone(); a[i]=value; return new Effects(a);}
+        public String encode(){
+            StringBuilder s=new StringBuilder("fx1");
+            for(int x:v)s.append(',').append(x);
+            return s.toString();
+        }
+        public static Effects decode(String raw){
+            if(raw==null||raw.length()>512)throw new IllegalArgumentException();
+            String[] fields=raw.split(",",-1);
+            if(!fields[0].equals("fx1")||fields.length!=KEYS.length+1)throw new IllegalArgumentException();
+            int[] data=new int[KEYS.length];
+            for(int i=0;i<data.length;i++)data[i]=Integer.parseInt(fields[i+1]);
+            Effects result=new Effects(data);
+            if(!java.util.Arrays.equals(data,result.v))throw new IllegalArgumentException();
+            return result;
+        }
         public boolean active(){
-            return (v[WARP]!=0 && v[AMOUNT]>0) || (v[TONE]!=0 && v[MIX]>0) ||
+            if(v[MASTER]==0)return false;
+            return (v[WASH]!=0 && v[ALPHA]>0) || (v[PATTERN]!=0 && v[WEIGHT]>0) || (v[WARP]!=0 && v[AMOUNT]>0) || (v[TONE]!=0 && v[MIX]>0) ||
                     (v[TEXTURE]!=0 && v[DEPTH]>0) || v[BLOOM]+v[VIGNETTE]+v[SHADE]>0;
         }
         static Effects read(SharedPreferences p){
-            int[] a=RECIPES[0].clone();
+            int[] a=preset(0).v.clone();
             for(int i=0;i<a.length;i++)a[i]=p.getInt("studio_fx_"+KEYS[i],a[i]);
             return new Effects(a);
         }
@@ -236,6 +314,91 @@ public final class ThemeBackground {
             return out;
         }
         private static final int[] BAYER={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+        /** Coordinates in image space, centered before rotation. */
+        private static final class Layer {
+            final int[] v,strip,dye;
+            final float ox,oy;
+            final int repeat;
+            final float cx,cy,ax,ay,px,py;
+            final boolean enabled;
+            Layer(int[] v,int w,int h){
+                this.v=v;cx=w*.5f;cy=h*.5f;
+                ox=cx*(v[CENTER_X]-50)/50f;oy=cy*(v[CENTER_Y]-50)/50f;
+                dye=v[DYE]==3 && v[PATTERN]>0?ramp(HomeHeaderSurface.paletteColors(v[PIGMENT]),false):null;
+                enabled=(v[WASH]>0 && v[ALPHA]>0)||(v[PATTERN]>0 && v[WEIGHT]>0);
+                strip=v[WASH]==0?null:ramp(HomeHeaderSurface.paletteColors(v[INK]),false);
+                repeat=Math.max(1,v[REPEAT]);
+                double a=Math.toRadians(v[ROTATE]),p=Math.toRadians(v[TILT]);
+                float dx=(float)Math.cos(a),dy=(float)Math.sin(a);
+                float span=Math.abs(dx)*w+Math.abs(dy)*h;
+                ax=dx/span;ay=dy/span;
+                float cell=Math.max(4f,Math.min(w,h)*(.009f+.0011f*v[SCALE]));
+                px=(float)Math.cos(p)/cell;py=(float)Math.sin(p)/cell;
+            }
+            static int channel(int a,int b,int op){
+                switch(op){
+                    case 1:return 255-(255-a)*(255-b)/255;
+                    case 2:return a*b/255;
+                    case 3:return a<128?2*a*b/255:255-2*(255-a)*(255-b)/255;
+                    case 4:return Math.abs(a-b);
+                    default:return b;
+                }
+            }
+            static float frac(float x){return x-(float)Math.floor(x);}
+            static float triangle(float x){return Math.abs(2*frac(x*.5f)-1);}
+            static int mark(int style,float x,float y){
+                float a=frac(x),b=frac(y),u=Math.abs(a-.5f),t=Math.abs(b-.5f);
+                int parity=((int)Math.floor(x)+(int)Math.floor(y))&1;
+                switch(style){
+                    case 1:return a<.15f?1:0;
+                    case 2:return a<.065f||b<.065f?1:0;
+                    case 3:return parity==0?1:-1;
+                    case 4:return u*u+t*t<.052f?1:0;
+                    case 5:return u+t<.42f && Math.abs(u-t)<.07f?1:0;
+                    case 6:return frac(y+u)<.24f?1:0;
+                    case 7:return Math.abs(u+t-.5f)<.045f?1:0;
+                    case 8:return frac(y+(((int)Math.floor(x)&1)==0?a:1-a))<.38f?1:-1;
+                    case 9:return a<.12f?1:a>.79f?-1:0;
+                    case 10:return Math.min(u,t)<.045f && u+t<.38f || u+t<.17f?1:0;
+                    case 11:return noise((int)Math.floor(x*9),0,77)>146?-1:0;
+                    default:return u<.11f||t<.11f?-1:a<.045f||b<.045f?1:0;
+                }
+            }
+            int sample(int x,int y,int c){
+                float dx=x+.5f-cx,dy=y+.5f-cy;
+                if(strip!=null && v[ALPHA]>0){
+                    float pos=.5f+dx*ax+dy*ay;
+                    switch(v[WASH]){
+                        case 2:pos=Math.abs(2*pos-1);break;
+                        case 3:case 7:
+                            pos=(float)Math.sqrt(.5f*((dx-ox)*(dx-ox)/(cx*cx)+(dy-oy)*(dy-oy)/(cy*cy)));
+                            if(v[WASH]==7)pos=triangle(pos*repeat);break;
+                        case 4:pos=.5f*(Math.abs((dx-ox)/cx)+Math.abs((dy-oy)/cy));break;
+                        case 5:pos=(float)Math.floor(pos*(repeat+1))/repeat;break;
+                        case 6:pos=triangle(pos*repeat);break;
+                    }
+                    if(v[FLIP]!=0)pos=1-pos;
+                    int q=strip[u(Math.round(pos*255))],op=v[BLEND];
+                    int color=rgb(channel(c>>16,q>>16,op),channel((c>>8)&255,(q>>8)&255,op),channel(c&255,q&255,op));
+                    c=mix(c,color,v[ALPHA]);
+                }
+                if(v[PATTERN]!=0 && v[WEIGHT]>0){
+                    int k=mark(v[PATTERN],dx*px+dy*py,dy*px-dx*py);
+                    if(k!=0){
+                        int ink=k>0?0xffffff:0;
+                        if((v[PATTERN]==3||v[PATTERN]==8) && v[DYE]!=0 && k<0)return c;
+                        if(v[DYE]==1)ink=0xffffff;
+                        if(v[DYE]==2)ink=0;
+                        if(dye!=null){
+                            int pos=u(Math.round(127.5f*(1+dx/cx)));
+                            ink=dye[k>0?pos:255-pos];
+                        }
+                        c=mix(c,ink,v[WEIGHT]);
+                    }
+                }
+                return c;
+            }
+        }
         // Transform a bounded working copy, never the source bitmap. No per-pixel allocations.
         void process(int[] pixels,int w,int h,int[] palette,int[] glow){
             if(!active())return;
@@ -247,6 +410,7 @@ public final class ThemeBackground {
             int step=Math.max(2,Math.round(unit*(2+v[PERIOD]*.16f)));
             int split=Math.max(1,Math.round(unit*(1+v[SIZE]*.22f)));
             int tile=Math.max(2,Math.round(unit*(52+v[SIZE]*3.8f)));
+            Layer layer=new Layer(v,w,h);
             int[] wave=new int[w];
             if(warp==4)for(int x=0;x<w;x++)wave[x]=Math.round((float)Math.sin(x*1.6/cell)*unit*v[AMOUNT]*.23f);
             for(int y=0;y<h;y++){
@@ -277,7 +441,7 @@ public final class ThemeBackground {
                     if(tone!=0){
                         int q;
                         switch(tone){
-                            case 1:case 2:q=map[l];break;
+                            case 1:case 2:q=map[v[INVERT_MAP]==0?l:255-l];break;
                             case 3:q=rgb(255-Math.abs(2*r-255),255-Math.abs(2*g-255),255-Math.abs(2*b-255));break;
                             case 4:q=rgb((r+25)/51*51,(g+25)/51*51,(b+25)/51*51);break;
                             case 5:q=~p;break;
@@ -290,6 +454,10 @@ public final class ThemeBackground {
                         r+=(255-r)*Math.max(0,((z>>16)&255)-75)*f/18000;
                         g+=(255-g)*Math.max(0,((z>>8)&255)-75)*f/18000;
                         b+=(255-b)*Math.max(0,(z&255)-75)*f/18000;
+                    }
+                    if(layer.enabled){
+                        int result=layer.sample(x,y,rgb(r,g,b));
+                        r=(result>>16)&255;g=(result>>8)&255;b=result&255;
                     }
                     if(texture!=0 && v[DEPTH]>0){
                         int m=v[DEPTH],delta=0;
@@ -309,6 +477,25 @@ public final class ThemeBackground {
                                 if(noise(x/dust,y/dust,seed)>253)delta=m*2;
                                 else if(noise(x,0,seed)==255 && noise(x,y/step,seed)>70)delta=m;
                                 else delta=(noise(x,y,seed)-128)*m/440;break;
+                            case 7:
+                                int grain=noise(x,y,seed)-128;
+                                int fiber=noise(x/step,y/Math.max(1,step/4),seed)-128;
+                                delta=(grain+fiber)*m/390;
+                                b-=m/6;break;
+                            case 8:
+                                int line=noise(0,y/Math.max(1,step/3),seed);
+                                delta=(line-128)*m/470;
+                                if(line>202 && noise(x/(step*5),y,seed)>209)delta=m;
+                                break;
+                            case 9:
+                                int thread=Math.max(1,step/4);
+                                int weave=(x/step+y/step)%2;
+                                delta=(((weave==0?x:y)/thread)%2==0?1:-1)*m/3;
+                                break;
+                            case 10:
+                                int grit=noise(x/Math.max(1,step/4),y/Math.max(1,step/4),seed);
+                                int toner=(r*54+g*183+b*19)/256+grit/3>167?248:19;
+                                delta=(toner-(r*54+g*183+b*19)/256)*m/100;break;
                             case 6:
                                 int stripe=x/Math.max(1,step/3)%3;
                                 if(stripe!=0)r=r*(150-m)/150;
@@ -319,7 +506,8 @@ public final class ThemeBackground {
                     }
                     float dx=(x+.5f)*2/w-1;
                     float fade=shade*(1-Math.min(1,Math.max(0,(dx*dx+dy*dy-.18f)*.65f))*v[VIGNETTE]*.01f);
-                    pixels[i]=a|rgb(Math.round(r*fade),Math.round(g*fade),Math.round(b*fade));
+                    int color=rgb(Math.round(r*fade),Math.round(g*fade),Math.round(b*fade));
+                    pixels[i]=a|mix(src[i],color,v[MASTER]);
                 }
             }
         }
@@ -399,7 +587,27 @@ public final class ThemeBackground {
         saveAdjustments(context,value,effects(context));
     }
     public static void saveAdjustments(Context context,Adjustments value,Effects fx) {
+        saveAdjustments(context,value,fx,null);
+    }
+    private static final String SAVED_FX="studio_saved_fx_v1";
+    public static java.util.Map<String,Effects> savedEffects(Context c){
+        java.util.Map<String,Effects> result=new java.util.TreeMap<>();
+        for(String entry:preferences(c).getStringSet(SAVED_FX,java.util.Collections.emptySet())){
+            int split=entry.indexOf('\n');
+            if(split<=0)continue;
+            try{result.put(entry.substring(0,split),Effects.decode(entry.substring(split+1)));}
+            catch(IllegalArgumentException ignored){ /* Skip malformed records individually. */ }
+        }
+        return result;
+    }
+    public static void saveAdjustments(Context context,Adjustments value,Effects fx,java.util.Map<String,Effects> saved){
         SharedPreferences.Editor editor=preferences(context).edit();
+        if(saved!=null){
+            java.util.Set<String> entries=new java.util.HashSet<>();
+            for(java.util.Map.Entry<String,Effects> item:saved.entrySet())
+                entries.add(item.getKey()+"\n"+item.getValue().encode());
+            editor.putStringSet(SAVED_FX,entries);
+        }
         fx.write(editor);
         editor.putBoolean(BLUR, value.blur).putInt(STRENGTH, value.strength)
                 .putInt(DIM, value.dim).putInt(SURFACE, value.opacity).putInt(ZOOM, value.zoom)
